@@ -1,0 +1,35 @@
+{
+  "experiment_id": "graphsage_link_prediction",
+  "task": "directed_link_prediction",
+  "status": "completed",
+  "created_at": "2026-11-12T00:00:00Z",
+  "updated_at": "2026-11-17T04:27:53.878784+00:00",
+  "dataset_version": "atmo_graph_v1_015d0c924af0",
+  "random_seed": 42,
+  "checkpoint_exists": true,
+  "checkpoint_path": "ml/experiments/graphsage_link_prediction/checkpoint.pt",
+  "config_path": "ml/experiments/graphsage_link_prediction/config.json",
+  "baseline_metrics_path": "ml/experiments/graphsage_link_prediction/baseline_metrics.json",
+  "dataset_metadata_path": "ml/experiments/graphsage_link_prediction/dataset_metadata.json",
+  "gnn_results_available": true,
+  "missing_artifacts": [],
+  "available_artifacts": [
+    "checkpoint.pt",
+    "history.json",
+    "metrics.json",
+    "test_predictions.csv",
+    "run_summary.json",
+    "config.json",
+    "experiment.json",
+    "baseline_metrics.json",
+    "baseline_test_predictions.csv",
+    "dataset_metadata.json"
+  ],
+  "notes": [
+    "GraphSAGE training completed with source-matched negative sampling.",
+    "Message passing uses train-split edges only; validation/test edges are evaluation-only.",
+    "GraphSAGE and structural baselines use the same seeded validation/test pairs.",
+    "Link prediction is not disruption-risk prediction; no verified risk labels are available."
+  ],
+  "best_epoch": 164
+}

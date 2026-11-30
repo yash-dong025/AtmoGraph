@@ -1,0 +1,9 @@
+artifacts/
+*.pt
+*.pth
+*.ckpt
+experiments/**/predictions/
+experiments/**/checkpoints/
+experiments/**/logs/
+__pycache__/
+*.py[cod]
