@@ -1,13 +1,105 @@
-.venv/
-**/.venv/
-.env
-**/.env
+# Byte-compiled / optimized / DLL files
 __pycache__/
 **/__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+**/.venv/
+venv/
+ENV/
+env/
+
+# Environment variables & secrets
+.env
+**/.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.cert
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
 .pytest_cache/
 **/.pytest_cache/
-*.pyc
-*.pyo
-.coverage
+
+# OS generated files
+.DS_Store
+**/.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDEs and Editors
 .vscode/
+**/.vscode/
 .idea/
+**/.idea/
+*.sublime-workspace
+*.sublime-project
+*.swp
+*.swo
+
+# Node / Frontend
+node_modules/
+**/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Datasets and Large Binary Checkpoints
+datasets/raw/
+**/datasets/raw/
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.parquet
+
+# Logs and runtime artifacts
+*.log
+**/*.log
+pipeline.log
+logs/
+
+# Local personal documents and assignment briefs
+*.pdf
