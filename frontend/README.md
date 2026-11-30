@@ -60,3 +60,4 @@ frontend/
 | `/api/v1/graph/downstream/{entity_id}?max_hops=3` | `GET` | Computes downstream ripple propagation from a disrupted entity. |
 | `/api/v1/predictions/{entity_id}` | `GET` | Retrieves GNN link predictions stored for an entity. |
 | `/api/v1/disruptions` | `POST` | Allows manual disruption testing and simulation. |
+

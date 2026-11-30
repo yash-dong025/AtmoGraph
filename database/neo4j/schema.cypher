@@ -22,3 +22,4 @@ FOR (d:Disruption) ON (d.entity_id);
 
 CREATE INDEX prediction_source IF NOT EXISTS 
 FOR (p:Prediction) ON (p.source_id);
+

@@ -55,3 +55,4 @@ sequenceDiagram
     Backend->>Neo4j: CREATE (:Prediction)-[:PREDICTS]->(Entity)
     Backend-->>Model: 201 Created
 ```
+

@@ -37,3 +37,4 @@ LIMIT 20;
 MATCH (a:Entity)-[r]->(b:Entity)
 RETURN a.id AS source, a.name AS source_name, type(r) AS relationship, b.id AS target, b.name AS target_name
 LIMIT 100;
+

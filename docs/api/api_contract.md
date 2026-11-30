@@ -240,3 +240,4 @@ The frontend interacts with the backend over HTTP JSON REST endpoints:
     }
   ]
   ```
+

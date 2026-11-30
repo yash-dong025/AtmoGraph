@@ -84,3 +84,4 @@ flowchart TD
 - Modern Vite + React 18 single page application built with TypeScript.
 - Real-time status reporting on database and backend API health.
 - Interactive table and downstream ripple effect explorer allowing operators to select any port, supplier, or warehouse and compute supply chain vulnerabilities up to 6 hops away.
+
