@@ -12,6 +12,7 @@ import csv
 from datetime import datetime, timezone
 from pathlib import Path
 import pytest
+from pydantic import ValidationError
 
 from backend.app.models.integration_models import (
     DisruptionCreate,
@@ -25,7 +26,11 @@ from backend.app.models.graph_models import (
     RelationKind,
 )
 from backend.scripts.match_nlp_entities import normalize_name, match_entity
-from ml.inference.predict import LinkPredictionRecord
+from ml.inference.predict import (
+    LinkPredictionRecord,
+    RiskPredictionUnsupportedError,
+    build_risk_prediction_record,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -135,35 +140,33 @@ def test_multi_hop_downstream_ripple_simulation(graph_relationships):
     assert "retailer_west" in hop_2_nodes
 
 
-def test_ml_link_prediction_and_backend_contract():
-    """Verify that ML LinkPredictionRecord matches backend PredictionCreate ingestion format."""
+def test_ml_link_prediction_contract_does_not_fabricate_risk_or_delay():
+    """Link scores are a separate task and must not become risk or delay predictions."""
     ml_record = LinkPredictionRecord(
-        source_id="supplier_india",
-        target_id="manufacturer_pune",
+        source_id="sampoq:0000320193",
+        target_id="anonnet:n0",
         link_score=0.8842,
-        source={"id": "supplier_india", "kind": "SUPPLIER"},
-        target={"id": "manufacturer_pune", "kind": "MANUFACTURER"},
+        source={"id": "sampoq:0000320193", "source_dataset": "sampoq"},
+        target={"id": "anonnet:n0", "source_dataset": "anonnet"},
         model={
-            "name": "GraphSAGE-Phase2-c5",
-            "version": "v2-struct-cat",
+            "name": "GraphSAGE",
+            "version": "sage:link_prediction:seed42",
         },
     )
 
-    # Convert ML output into Backend prediction storage format
-    # Note: Link score represents link probability, not calibrated disruption risk
-    prediction_payload = PredictionCreate(
-        id=f"pred-{ml_record.source_id}-{ml_record.target_id}",
-        entity_id=ml_record.target_id,
-        horizon_days=30,
-        predicted_delay_days=2.0,
-        risk_score=round(ml_record.link_score * 100, 2),
-        model_name=ml_record.model["name"],
-    )
+    dumped = ml_record.to_dict()
+    assert dumped["task"] == "link_prediction"
+    assert dumped["score_type"] == "model_score"
+    assert dumped["probability_calibrated"] is False
+    assert "risk_score" not in dumped
+    assert "predicted_delay_days" not in dumped
+    assert "horizon_days" not in dumped
 
-    dumped = prediction_payload.model_dump(mode="json")
-    assert dumped["entity_id"] == "manufacturer_pune"
-    assert dumped["model_name"] == "GraphSAGE-Phase2-c5"
-    assert dumped["risk_score"] == 88.42
+    with pytest.raises(ValidationError):
+        PredictionCreate.model_validate(dumped)
+
+    with pytest.raises(RiskPredictionUnsupportedError):
+        build_risk_prediction_record(company_id="x", risk_score=0.8)
 
 
 def test_frontend_data_contract_conformance(graph_nodes, graph_relationships):

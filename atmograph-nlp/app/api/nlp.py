@@ -13,6 +13,7 @@ from app.nlp.service import (
     get_nlp_service,
 )
 from app.schemas.ingestion import ErrorResponse
+from app.schemas.article import Article
 from app.schemas.nlp import (
     ArticleAnnotation,
     BatchExtractRequest,
@@ -24,6 +25,16 @@ from app.storage.annotation_storage import AnnotationStorageError
 from app.storage.json_storage import StorageError
 
 router = APIRouter(prefix="/nlp", tags=["nlp"])
+
+
+@router.post("/analyze", summary="Store and extract entities from submitted article text")
+def analyze_article(article: Article, service: NlpService = Depends(get_nlp_service)):
+    try:
+        return service.analyze_submitted_article(article)
+    except (StorageError, AnnotationStorageError) as exc:
+        raise HTTPException(500, detail=str(exc)) from exc
+    except (NlpModelError, PatternConfigError) as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
 
 _STORAGE_ERRORS = {
     500: {

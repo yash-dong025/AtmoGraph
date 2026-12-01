@@ -7,11 +7,11 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: process.env.ATMOGRAPH_BACKEND_URL || 'http://127.0.0.1:8010',
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://127.0.0.1:8000',
+        target: process.env.ATMOGRAPH_BACKEND_URL || 'http://127.0.0.1:8010',
         changeOrigin: true,
       }
     }

@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 
 class EntityKind(str, Enum):
+    company = "COMPANY"
     supplier = "SUPPLIER"
     manufacturer = "MANUFACTURER"
     port = "PORT"
@@ -18,7 +19,7 @@ class RelationKind(str, Enum):
 
 class EntityCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+    id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_.:-]+$")
     name: str = Field(min_length=1, max_length=200)
     kind: EntityKind
     country: str = Field(min_length=2, max_length=100)

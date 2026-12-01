@@ -100,6 +100,7 @@ class IngestionService:
             total_articles=len(articles),
             rss_articles=sum(1 for article in articles if article.source_type == "rss"),
             mock_articles=sum(1 for article in articles if article.source_type == "mock"),
+            manual_articles=sum(1 for article in articles if article.source_type == "manual"),
             duplicates_skipped=last.duplicates_skipped if last else 0,
             invalid_articles=last.invalid_articles if last else 0,
             feeds_successful=last.feeds_successful if last else 0,

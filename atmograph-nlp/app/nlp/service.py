@@ -83,6 +83,12 @@ class NlpService:
         self._extractor_lock = threading.RLock()
 
     # -- extraction --------------------------------------------------------
+    def analyze_submitted_article(self, article: Article) -> dict:
+        """Use the existing article store and extractor for submitted text."""
+        self._article_storage.add_articles([article])
+        annotation, _ = self._extract_article_object(article, overwrite=True)
+        return {"article": article.model_dump(mode="json"), "annotation": annotation.model_dump(mode="json")}
+
     def extract_article(self, article_id: str, *, overwrite: bool = True) -> ArticleAnnotation:
         """Extract and persist annotations for one stored article."""
         article = self._find_article(article_id)

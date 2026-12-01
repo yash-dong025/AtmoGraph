@@ -82,6 +82,7 @@ class NewsStatsResponse(BaseModel):
     total_articles: int = Field(ge=0)
     rss_articles: int = Field(ge=0)
     mock_articles: int = Field(ge=0)
+    manual_articles: int = Field(default=0, ge=0)
     duplicates_skipped: int = Field(ge=0, description="Duplicates skipped by the most recent run.")
     invalid_articles: int = Field(ge=0, description="Invalid records rejected by the most recent run.")
     feeds_successful: int = Field(ge=0, description="Successful feeds in the most recent run.")

@@ -1,7 +1,8 @@
 # AtmoGraph System & API Integration Contracts
 
-**Document Version:** 1.0.0  
-**Status:** Approved for Team Integration  
+**Document Version:** 1.1.0
+
+**Status:** Link-prediction contract validated locally; team review pending
 **Authors:** Team Integration Lead (Member 1: Aiman, Member 2: Vidhi, Member 3: Yash, Member 4: Supraja)  
 
 ---
@@ -11,7 +12,7 @@
 AtmoGraph operates as four decoupled, cooperative modules:
 1. **NLP Service (`atmograph-nlp/`, Vidhi):** Ingests RSS and GDELT news feeds, extracts named entities (facilities, ports, materials, companies) via spaCy and fuzzy string matching, categorizes disruption signals, and posts events to the backend.
 2. **Backend API (`backend/`, Aiman):** FastAPI REST application managing graph persistence, disruption registration, prediction storage, and ripple effect traversals in Neo4j.
-3. **Graph Neural Network Engine (`ml/`, Yash):** PyG GraphSAGE link prediction evaluating edge likelihoods in supplier-customer networks. Generates `LinkPredictionRecord` objects stored in Neo4j.
+3. **Graph Neural Network Engine (`ml/`, Yash):** PyG GraphSAGE link prediction evaluating directed supplier-customer edge likelihoods. The backend exposes ML scores through a read-only inference adapter; link scores are **not** stored as risk or delay predictions.
 4. **Frontend Dashboard (`frontend/`, Supraja):** Interactive React/TypeScript web UI displaying supply chain topology, live disruptions, and downstream blast radiuses.
 
 ---
@@ -96,7 +97,7 @@ The backend maintains graph state, relationships, and traversal paths using para
 - `(source:Entity)-[:DISTRIBUTES_TO {transit_days: FLOAT}]->(target:Entity)`
 - `(source:Entity)-[:SUPPLIES_TO {transit_days: FLOAT}]->(target:Entity)`
 - `(d:Disruption)-[:AFFECTS]->(e:Entity)`
-- `(p:Prediction)-[:PREDICTS]->(e:Entity)`
+- `(p:Prediction)-[:PREDICTS_FOR]->(e:Entity)`
 
 ### 3.3 Ripple Effect Traversal Query
 ```cypher
@@ -115,48 +116,137 @@ LIMIT $limit;
 
 ## 4. Contract 3: Backend $\leftrightarrow$ Machine Learning Engine
 
-The ML module investigates **link prediction** (predicting whether a directed supplier-customer link exists between two entities).
+The ML module supports one task: **directed supplier $\to$ customer link prediction** (whether a directed relationship exists between two research graph nodes).
 
 > [!IMPORTANT]
-> **Scientific Integrity Notice:** The ML link score is an uncalibrated link-existence probability. It is **not** a disruption probability or shipment delay forecast. The research datasets contain no verified company-level disruption labels.
+> **Scientific Integrity Notice:** A link score is an uncalibrated model score. It is **not** a calibrated probability, a disruption-risk score, or a shipment-delay forecast. The research datasets contain no verified company-level disruption labels. Do not multiply, threshold, or map a link score into `risk_score` or `predicted_delay_days`.
 
-### 4.1 Graph Ingestion by ML
-The ML pipeline ingests graph topology and node features from the processed datasets in `datasets/processed/` and exports predictions.
-- **Node Matrix:** 146 dimensions (18 numeric metadata features + 128 IC-SPLC embeddings).
-- **Edge Direction:** Directed (Supplier $\to$ Customer).
+### 4.1 Graph Context and Node IDs
+- The ML graph has **130,020 nodes** and **166,690 directed edges** (`supplier -> customer`).
+- The processed node matrix has **146 features**; the preserved original checkpoint uses the 136-feature contract (8 static flags + 128 IC-SPLC embedding dimensions).
+- ML node IDs are namespaced research IDs such as `sampoq:*`, `icsplc:*`, and `anonnet:*`. `ic_splc` is a dataset label, not the IC-SPLC node ID prefix.
+- Backend demo IDs such as `supplier_india` and `mumbai_port` are a separate graph. There is no ID mapping between the two graphs. Unknown ML IDs must be rejected, never silently mapped or assigned a fabricated score.
 
 ### 4.2 ML Output Contract (`ml/inference/predict.py`)
-```python
-@dataclass(frozen=True)
-class LinkPredictionRecord:
-    source_id: str
-    target_id: str
-    link_score: float         # 0.0 to 1.0 (likelihood of directed link existing)
-    model_name: str           # e.g. "GraphSAGE-Phase2-c5"
-    feature_version: str      # e.g. "v2-struct-cat"
-    generated_at: str         # ISO 8601 UTC timestamp
-```
-
-### 4.3 Storing Prediction in Backend
-- **Endpoint:** `POST /api/v1/predictions`
-- **Content-Type:** `application/json`
-- **Status Code:** `201 Created`
-
+`LinkPredictionRecord` is the authoritative response shape:
+The following values illustrate the shape; they are not measured predictions.
 ```json
 {
-  "id": "pred-graphsage-001",
-  "entity_id": "mumbai_port",
-  "horizon_days": 30,
-  "predicted_delay_days": 4.5,
-  "risk_score": 67.5,
-  "model_name": "GraphSAGE-Phase2-c5",
-  "generated_at": "2026-11-30T12:00:00Z"
+  "source_id": "sampoq:0000320193",
+  "target_id": "anonnet:n0",
+  "link_score": 0.42,
+  "source": {
+    "id": "sampoq:0000320193",
+    "node_index": 123,
+    "source_dataset": "sampoq",
+    "has_embedding": false
+  },
+  "target": {
+    "id": "anonnet:n0",
+    "node_index": 0,
+    "source_dataset": "anonnet",
+    "has_embedding": false
+  },
+  "model": {
+    "name": "GraphSAGE",
+    "type": "sage",
+    "version": "sage:link_prediction:seed42",
+    "dataset_version": "atmo_graph_v1_015d0c924af0",
+    "protocol": "original_random_split",
+    "feature_config": null,
+    "checkpoint_path": "ml/experiments/graphsage_link_prediction/checkpoint.pt"
+  },
+  "task": "link_prediction",
+  "score_type": "model_score",
+  "score_semantics": "Uncalibrated GraphSAGE score ...",
+  "probability_calibrated": false,
+  "prediction_status": "experimental",
+  "warnings": [
+    "This is a directed supplier/customer link score, not a disruption-risk prediction.",
+    "The link score is uncalibrated and must not be interpreted as a verified probability.",
+    "No verified company-level risk labels exist in the current datasets.",
+    "The current dot-product decoder is symmetric and cannot distinguish link direction."
+  ]
 }
 ```
+
+Contract rules:
+- `task` is always `link_prediction`; `score_type` is always `model_score`.
+- `link_score` is finite and in `[0, 1]`; it is not calibrated.
+- `probability_calibrated` is always `false`; `prediction_status` remains `experimental`.
+- `source_id`, `target_id`, and their metadata are required, and the IDs must differ. Each ID must contain 1–200 printable characters without whitespace; IDs are never stripped or remapped. Metadata IDs must match the request IDs.
+- No `risk_score`, `risk_level`, `predicted_delay_days`, `horizon_days`, or severity labels are part of this record.
+
+### 4.3 Backend Inference Adapter
+- **Endpoint:** `POST /api/v1/link-predictions`
+- **Content-Type:** `application/json`
+- **Status Code:** `200 OK`
+
+Request:
+```json
+{
+  "source_id": "sampoq:0000320193",
+  "target_id": "anonnet:n0"
+}
+```
+
+Response: the `LinkPredictionRecord` object from section 4.2, validated by the backend's `LinkPredictionResponse` model and declared in OpenAPI (`/openapi.json`, browsable at `/docs`). Extra response fields, non-numeric scores, non-finite scores, and mismatched IDs are rejected.
+
+The graph and training pairs are directed, but the existing dot-product decoder is symmetric: reversing a pair produces the same score. Cross-source pairs were not included in the source-matched evaluation; cross-source scores have no demonstrated evaluation performance.
+
+Error behavior:
+| Status | Meaning |
+|---|---|
+| `404` | Source or target node ID is not present in the ML graph. No score is generated. |
+| `422` | Malformed request, identical source/target, or unsupported field. No score is generated. |
+| `503` | Missing checkpoint/graph/features/dependencies, model initialization failure, or adapter/scoring failure. No score is returned. |
+| `502` | Invalid model logits (including NaN/infinity or wrong shape), malformed record, or mismatched response IDs. No score is returned. |
+
+Errors use FastAPI's `{"detail": ...}` format. Request-schema errors use its standard validation-detail list. No error includes a fallback `link_score`.
+
+The adapter loads `ml/experiments/graphsage_link_prediction/checkpoint.pt` by default. Set `ML_LINK_CHECKPOINT` in the backend process environment before startup to select another compatible local checkpoint; restart the process after changing the checkpoint or datasets. Checkpoints trained on other split protocols are rejected rather than scored with the wrong graph context. Feature names and model dimensions must match; incompatible feature configurations fail explicitly. The checkpoint is gitignored: obtain the existing trusted artifact for a fresh clone. Integration does not require retraining.
+
+From the repository root, install `backend/requirements.txt` and `ml/requirements-ml.txt` in the same Python environment. Start the backend from the repository root with `python -m uvicorn app.main:app --app-dir backend --port 8000` so both `app` and `ml` are importable. Link inference does not query Neo4j.
+
+Graph context is rebuilt using the existing feature pipeline and these files:
+
+- `datasets/processed/graph/{nodes.csv,edges.csv,node_features.csv}`
+- `datasets/training/{node_index_mapping.csv,edge_index.csv,node_embeddings.parquet,dataset_splits.json}`
+
+Node indices come from `node_index_mapping.csv`, with ordered checkpoint features selected from the existing feature builder. Only training edges are used for message passing. The predictor and embeddings are cached in process. The original checkpoint has no graph fingerprint or fitted preprocessing state; preserve the original datasets and splits. Matching feature names alone does not prove dataset identity.
+
+### 4.4 Prediction Storage Is Not Link Inference
+The existing storage endpoint remains available for callers that already own a risk/delay prediction:
+- **Endpoint:** `POST /api/v1/predictions`
+- **Status Code:** `201 Created`
+
+Its required fields (`horizon_days`, `predicted_delay_days`, `risk_score`, `model_name`) must be supplied by a validated model or process. The backend does not derive them from `POST /api/v1/link-predictions`, and no disruption-risk or delay model currently exists in the ML module.
 
 ---
 
 ## 5. Contract 4: Backend API $\to$ Frontend Dashboard
+
+### Integrated local news and graph workflow
+
+The local launcher runs the backend on `8010`, the existing NLP service on `8011`, and React on `3000`. See [the complete local demo guide](../integration/local_demo.md). The connected view imports real named SAMPOQ companies with unchanged ML IDs, so no inferred mapping between backend demo IDs and research IDs is needed. The original demo graph and storage APIs remain separate.
+
+| Method | Endpoint | Behavior |
+|---|---|---|
+| GET | `/api/v1/news?limit=200` | Lists articles from the existing NLP store. |
+| POST | `/api/v1/news/ingest` | Calls real public RSS ingestion; returns saved/duplicate/feed-success/feed-failure counters. |
+| POST | `/api/v1/news/analyze` | Calls existing NLP extraction, matches exact names/explicit aliases, and persists article provenance plus unverified keyword signals. |
+| GET | `/api/v1/news/signals` | Lists persisted signals and matched entity IDs. |
+| GET | `/api/v1/news/health` | Reports the existing NLP model availability. |
+
+Article analysis accepts `title` (1–1000 characters), `description` (up to 20000 characters), `source`, `url`, optional `published_at`, and `source_type` (`manual`, `rss`, `mock`; default `manual`). Response fields are `article`, `annotation`, `matches`, `matched_entity_ids`, `signals`, and `warnings`. NLP annotation output retains its model name, mention offsets, taxonomy labels, and extraction methods. Repeated content has a stable article ID.
+
+Only unique exact names or explicit dataset aliases receive an entity ID. Fuzzy/ambiguous matches remain review suggestions. An unmatched company is never created or mapped to an anonymous node automatically. Matching uses the bounded imported research view; graph matching is not complete company coverage.
+
+News signals are keyword evidence with `verification_status: "unverified"` and `detection_method: "keyword_rule_v1"`. They are stored as `NewsSignal` records connected to `NewsArticle` and mentioned `Entity` records. They contain no inferred risk, severity, or delay. Absence of a configured keyword creates no signal. A company mention is not proof that the company is affected. Keyword rules have no claimed classifier accuracy or negation handling.
+
+News errors use the existing FastAPI `detail` convention: `422` for invalid requests, `502` for malformed NLP output, and `503` for unavailable NLP or Neo4j. NLP may have already persisted an article/annotation before a graph write fails; retry is safe because IDs are stable and records are merged.
+
+The downstream response contains `source_id`, `max_hops`, and `downstream` entries with `entity_id`, `name`, `kind`, `country`, `hops`, and `path`. The React types now use `entity_id` and `path` to match the actual backend. Imported research relationships have no measured `transit_days`, and imported companies have no model-generated `risk_score`; missing properties remain null/absent.
 
 The frontend interacts with the backend over HTTP JSON REST endpoints:
 
@@ -240,4 +330,6 @@ The frontend interacts with the backend over HTTP JSON REST endpoints:
     }
   ]
   ```
+
+> These are stored caller-supplied prediction records, not ML link-prediction output. Do not derive them from `POST /api/v1/link-predictions`.
 

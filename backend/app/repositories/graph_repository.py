@@ -81,7 +81,8 @@ def graph_export(limit: int = 500):
         WHERE a.id IN $ids AND b.id IN $ids
           AND type(r) IN ['SUPPLIES_TO','SHIPS_TO','DISTRIBUTES_TO']
         RETURN a.id AS source, b.id AS target, type(r) AS kind,
-               r.transit_days AS transit_days
+               properties(r).transit_days AS transit_days, properties(r).confidence AS confidence,
+               properties(r).source_dataset AS source_dataset
         ORDER BY source, target
     """, {"ids": ids})
     return {"nodes": [x["node"] for x in nodes], "edges": edges}
@@ -94,7 +95,8 @@ def downstream(entity_id: str, max_hops: int, limit: int):
           AND all(n IN nodes(p) WHERE single(m IN nodes(p) WHERE m = n))
         WITH dest, p ORDER BY length(p), [n IN nodes(p) | n.id]
         WITH dest, collect(p)[0] AS shortest
-        RETURN dest.id AS entity_id, dest.name AS name,
+        RETURN dest.id AS entity_id, dest.name AS name, dest.kind AS kind,
+               dest.country AS country,
                length(shortest) AS hops,
                [n IN nodes(shortest) | n.id] AS path
         ORDER BY hops, entity_id LIMIT $limit

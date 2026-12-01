@@ -253,6 +253,8 @@ input:focus, select:focus { border-color: rgba(79,209,197,.55); box-shadow: 0 0 
 .badge.anonnet { color: #f8df9e; border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.08); }
 .badge.good { color: #aaf3cb; border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.08); }
 .badge.bad { color: #ffc8c8; border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+.delta-pos { color: #9af0c5; }
+.delta-neg { color: #ffb4b4; }
 .kv { display: grid; grid-template-columns: minmax(90px, 38%) 1fr; gap: 4px 10px; font-size: 11.5px; }
 .kv dt { color: var(--muted-2); }
 .kv dd { margin: 0; color: var(--text); min-width: 0; word-break: break-word; }
@@ -344,10 +346,11 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     </div>
   </div>
   <nav class="tabs" id="tabs">
-    <button data-tab="explorer" class="active">Graph Explorer</button>
+    <button data-tab="current" class="active">Current Evaluation</button>
+    <button data-tab="explorer">Graph Explorer</button>
     <button data-tab="analytics">Graph Analytics</button>
     <button data-tab="training">Model Training</button>
-    <button data-tab="evaluation">Model Evaluation</button>
+    <button data-tab="evaluation">Legacy Evaluation</button>
     <button data-tab="prediction">Prediction Explorer</button>
     <button data-tab="details">Experiment Details</button>
   </nav>
@@ -361,7 +364,58 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     and open <code>http://127.0.0.1:8765/</code>.
   </div>
 
-  <section id="tab-explorer" class="tab-panel active">
+  <section id="tab-current" class="tab-panel active">
+    <div class="section-head">
+      <div>
+        <h1>Current Evaluation</h1>
+        <p>Week 3 Goal B source-scoped AnonNet evaluation. Metrics are recomputed from the current Protocol E prediction artifacts, not from the older original-split or Phase 2 catalog.</p>
+      </div>
+      <span class="pill" id="currentDataPill">Loading current evaluation…</span>
+    </div>
+    <div id="currentStatus"></div>
+    <div class="stats-strip" id="currentStats"></div>
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Protocol E leaderboard</h2>
+        <p class="muted small">AnonNet-only reverse-edge-aware split. Thresholds are selected on validation only; test is scored once.</p>
+        <div id="currentLeaderboard"></div>
+      </div>
+      <div class="panel">
+        <h2>Average precision</h2>
+        <div id="currentApChart" class="chart"></div>
+        <h3>Recovered product features</h3>
+        <div id="currentFeatureMeta"></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="panel">
+        <h2>What changed</h2>
+        <p class="muted small">Signed metric deltas on the same Protocol E test pairs.</p>
+        <div id="currentDeltas"></div>
+      </div>
+      <div class="panel">
+        <h2>Current analysis</h2>
+        <div id="currentAnalysis"></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="panel">
+        <h2>Pooled Protocol B negative control</h2>
+        <p class="muted small">c6 is evaluated against c5 under the pooled Protocol B split. This is a control, not the current target result.</p>
+        <div id="currentPooledB"></div>
+      </div>
+      <div class="panel">
+        <h2>Protocol &amp; scope</h2>
+        <div id="currentProtocol"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Current artifacts</h2>
+      <div id="currentArtifacts"></div>
+    </div>
+  </section>
+
+  <section id="tab-explorer" class="tab-panel">
     <div class="section-head">
       <div>
         <h1>Graph Explorer</h1>
@@ -589,8 +643,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   <section id="tab-evaluation" class="tab-panel">
     <div class="section-head">
       <div>
-        <h1>Model Evaluation</h1>
-        <p>GraphSAGE metrics are available only from a real training run. The structural baseline below is a real, leakage-controlled link-prediction baseline, not a GNN.</p>
+        <h1>Legacy Evaluation</h1>
+        <p>Original-split and Phase 2 artifacts are retained for provenance. Use the Current Evaluation tab for the Week 3 Protocol E results.</p>
       </div>
       <span class="pill">link prediction ≠ disruption risk</span>
     </div>
@@ -777,6 +831,12 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     return `${(Number(value) * 100).toFixed(digits)}%`;
   }
 
+  function fmtSigned(value, digits = 4) {
+    if (isMissing(value)) return "—";
+    const number = Number(value);
+    return `${number >= 0 ? "+" : ""}${number.toFixed(digits)}`;
+  }
+
   function fmtBytes(value) {
     if (isMissing(value)) return "—";
     const units = ["B", "KB", "MB", "GB"];
@@ -864,9 +924,11 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     }
     const gnn = state.experiment?.gnn;
     const baseline = state.experiment?.baseline;
+    const week3 = state.experiment?.week3;
     const parts = [
       chip("good", "Graph data online"),
-      chip(gnn?.available ? "good" : "warn", gnn?.available ? "GNN checkpoint loaded" : "GNN not trained"),
+      chip(week3?.available ? "good" : "warn", week3?.available ? "Week 3 evaluation loaded" : "Week 3 evaluation missing"),
+      chip(gnn?.available ? "good" : "warn", gnn?.available ? "Legacy GNN checkpoint loaded" : "Legacy GNN not trained"),
     ];
     if (baseline) parts.push(chip("info", "Structural baseline available"));
     header.innerHTML = parts.join("");
@@ -878,6 +940,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     if (tab === "prediction") renderPredictionTab();
     if (tab === "training") renderTraining();
     if (tab === "evaluation") renderEvaluation();
+    if (tab === "current") renderCurrentEvaluation();
     if (tab === "details") renderExperimentDetails();
     if (tab === "analytics") renderAnalytics();
     if (tab === "explorer") requestAnimationFrame(() => { resizeCanvas(); fitView(); drawGraph(); });
@@ -905,6 +968,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
       state.experiment = experiment;
       $("#connectionBanner").classList.add("hidden");
       setHeaderStatus();
+      renderCurrentEvaluation();
       renderExplorerFilters();
       renderExplorerStats();
       renderAnalytics();
@@ -2029,6 +2093,191 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     </table></div>`;
   }
 
+  function renderMetricBars(container, entries, options = {}) {
+    if (!container) return;
+    const rows = entries
+      .filter(([, value]) => !isMissing(value) && Number.isFinite(Number(value)))
+      .sort((a, b) => Number(b[1]) - Number(a[1]));
+    if (!rows.length) {
+      container.innerHTML = chartEmpty("No metrics available.");
+      return;
+    }
+    const maxValue = options.max ?? Math.max(...rows.map(([, value]) => Number(value)), 1);
+    container.innerHTML = `<div class="hbar-list">${rows.map(([key, value]) => {
+      const label = options.labelMap ? options.labelMap(key) : key;
+      const width = Math.max(2, Math.min(100, (Number(value) / Math.max(maxValue, 1e-9)) * 100));
+      return `<div class="hbar-row">
+        <div class="hbar-label" title="${escapeHtml(label)}">${escapeHtml(label)}</div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${width}%;background:${options.color || "#4fd1c5"}"></div></div>
+        <div class="hbar-value">${fmtNum(value, options.digits ?? 4)}</div>
+      </div>`;
+    }).join("")}</div>`;
+  }
+
+  function renderCurrentEvaluation() {
+    const current = state.experiment?.week3;
+    const pill = $("#currentDataPill");
+    if (!current) {
+      if (pill) pill.textContent = "Current evaluation not loaded";
+      $("#currentStatus").innerHTML = emptyState("Current evaluation payload is unavailable.");
+      return;
+    }
+    if (!current.available) {
+      if (pill) pill.textContent = "Current evaluation unavailable";
+      $("#currentStatus").innerHTML = `<div class="banner warn"><strong>Week 3 evaluation artifacts are not available.</strong> ${escapeHtml(current.reason || "Run the Week 3 Protocol E experiment and retry.")}</div>`;
+      ["currentStats", "currentLeaderboard", "currentApChart", "currentFeatureMeta", "currentDeltas", "currentAnalysis", "currentPooledB", "currentProtocol", "currentArtifacts"].forEach((id) => {
+        const node = $(`#${id}`);
+        if (node) node.innerHTML = emptyState("No current evaluation data.");
+      });
+      return;
+    }
+
+    const protocol = current.protocol || {};
+    const models = current.models || [];
+    const primary = models.find((model) => model.name === "c6_anonnet_products");
+    const previous = models.find((model) => model.name === "c5_current_struct_cat");
+    const directedPa = models.find((model) => model.name === "directed_preferential_attachment");
+    const primaryMetrics = primary?.metrics || {};
+    const previousMetrics = previous?.metrics || {};
+    const paMetrics = directedPa?.metrics || {};
+    const c6c5 = current.deltas?.c6_minus_c5_anonnet_only || {};
+    const c6pa = current.deltas?.c6_minus_directed_pa_anonnet_only || {};
+    const pooled = current.pooled_protocol_b || {};
+    const feature = current.feature_metadata || {};
+    const featureCoverage = Number(feature.nodes) > 0 ? Number(feature.nodes_with_product_list) / Number(feature.nodes) : null;
+
+    if (pill) pill.textContent = `Protocol ${protocol.name || "E"} · ${current.source || "current"} · seed ${fmtInt(protocol.seed)}`;
+    $("#currentStatus").innerHTML = `<div class="banner good"><strong>Current Week 3 evaluation loaded.</strong> This view supersedes the older original-split and Phase 2 metrics for Week 3 review. Results are recomputed from <code>week3_anonnet_recovery/predictions/E</code> and remain source-scoped to AnonNet.</div>`;
+    $("#currentStats").innerHTML = [
+      statCard("Current GNN", "c6", "recovered AnonNet product fields"),
+      statCard("c6 average precision", fmtNum(primaryMetrics.average_precision, 4), "Protocol E test"),
+      statCard("c6 ROC-AUC", fmtNum(primaryMetrics.roc_auc, 4), "Protocol E test"),
+      statCard("Directed PA AP", fmtNum(paMetrics.average_precision, 4), "strongest ranker"),
+      statCard("c6 AP gap vs PA", fmtSigned(c6pa.average_precision), "negative means PA is ahead"),
+      statCard("Test pairs", `${fmtInt(protocol.test_positive_count)} / ${fmtInt(protocol.test_negative_count)}`, "positives / negatives"),
+    ].join("");
+
+    $("#currentLeaderboard").innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Model</th><th>Role</th><th class="num">ROC-AUC</th><th class="num">AP</th><th class="num">F1</th><th class="num">P@100</th><th class="num">P@500</th></tr></thead>
+      <tbody>${models.map((model) => {
+        const metrics = model.metrics || {};
+        const role = model.name === "c6_anonnet_products"
+          ? `<span class="badge good">${escapeHtml(model.role || "current")}</span>`
+          : model.name === "directed_preferential_attachment"
+            ? `<span class="badge">${escapeHtml(model.role || "ranker")}</span>`
+            : `<span class="muted tiny">${escapeHtml(model.role || "comparison")}</span>`;
+        return `<tr>
+          <td>${escapeHtml(model.label || model.name)}</td>
+          <td>${role}</td>
+          <td class="num">${fmtNum(metrics.roc_auc, 4)}</td>
+          <td class="num">${fmtNum(metrics.average_precision, 4)}</td>
+          <td class="num">${fmtNum(metrics.f1, 4)}</td>
+          <td class="num">${fmtNum(metrics.precision_at_100, 4)}</td>
+          <td class="num">${fmtNum(metrics.precision_at_500, 4)}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table></div>`;
+
+    renderMetricBars(
+      $("#currentApChart"),
+      models.map((model) => [model.label || model.name, model.metrics?.average_precision]),
+      { max: 1, color: "#38bdf8" }
+    );
+
+    if (!feature.nodes) {
+      $("#currentFeatureMeta").innerHTML = emptyState("Product feature metadata is unavailable.");
+    } else {
+      $("#currentFeatureMeta").innerHTML = kvRows([
+        ["AnonNet companies", fmtInt(feature.nodes)],
+        ["With product list", `${fmtInt(feature.nodes_with_product_list)} (${fmtPct(featureCoverage)})`],
+        ["Missing product list", fmtInt(feature.nodes_missing_product_list)],
+        ["Multi-product companies", fmtInt(feature.nodes_multi_product)],
+        ["Max unique / raw products", `${fmtInt(feature.unique_product_count_max)} / ${fmtInt(feature.raw_product_count_max)}`],
+        ["Secondary / tertiary vocabulary", `${fmtInt(feature.secondary_product_vocabulary)} / ${fmtInt(feature.tertiary_product_vocabulary)}`],
+        ["c6 numeric dimension", fmtInt(feature.c6_numeric_dimension)],
+        ["Extended categorical cardinalities", `[${(feature.extended_category_cardinalities || []).map((value) => fmtInt(value)).join(", ")}]`],
+        ["Leakage control", escapeHtml(feature.leakage_control || "Static features only.")],
+      ]);
+    }
+
+    const deltaKeys = [
+      "c3_minus_c2_anonnet_only",
+      "c5_minus_c3_anonnet_only",
+      "c6_minus_c5_anonnet_only",
+      "c6_minus_directed_pa_anonnet_only",
+    ];
+    const deltaRows = deltaKeys
+      .map((key) => current.deltas?.[key])
+      .filter(Boolean)
+      .map((delta) => {
+        const cell = (value) => {
+          const tone = isMissing(value) ? "" : Number(value) >= 0 ? "delta-pos" : "delta-neg";
+          return `<td class="num ${tone}">${fmtSigned(value)}</td>`;
+        };
+        return `<tr>
+          <td>${escapeHtml(delta.label || "comparison")}</td>
+          ${cell(delta.roc_auc)}
+          ${cell(delta.average_precision)}
+          ${cell(delta.f1)}
+          ${cell(delta.precision_at_100)}
+          ${cell(delta.precision_at_500)}
+        </tr>`;
+      });
+    $("#currentDeltas").innerHTML = deltaRows.length
+      ? `<div class="table-wrap"><table>
+          <thead><tr><th>Comparison</th><th class="num">ROC-AUC</th><th class="num">AP</th><th class="num">F1</th><th class="num">P@100</th><th class="num">P@500</th></tr></thead>
+          <tbody>${deltaRows.join("")}</tbody>
+        </table></div>`
+      : emptyState("No comparison deltas available.");
+
+    $("#currentAnalysis").innerHTML = `<ul class="list small">
+      ${(current.analysis || []).map((finding) => `<li>${escapeHtml(finding)}</li>`).join("")}
+      <li>c5 test AP ${fmtNum(previousMetrics.average_precision, 4)}; c6 test AP ${fmtNum(primaryMetrics.average_precision, 4)}; directed PA test AP ${fmtNum(paMetrics.average_precision, 4)}.</li>
+      <li>c6 is a research candidate only. Do not present it as calibrated probability or disruption risk.</li>
+    </ul>`;
+
+    const pooledModels = pooled.models || [];
+    if (!pooled.available || !pooledModels.length) {
+      $("#currentPooledB").innerHTML = emptyState("Pooled Protocol B negative-control artifacts are unavailable.");
+    } else {
+      const pooledRows = pooledModels.flatMap((model) => {
+        const rows = [];
+        ["overall", "anonnet"].forEach((split) => {
+          const metrics = model[split] || {};
+          rows.push(`<tr>
+            <td>${escapeHtml(model.model_label || model.model_name)}</td>
+            <td>${split === "anonnet" ? "AnonNet only" : "Pooled overall"}</td>
+            <td class="num">${fmtNum(metrics.roc_auc, 4)}</td>
+            <td class="num">${fmtNum(metrics.average_precision, 4)}</td>
+            <td class="num">${fmtNum(metrics.f1, 4)}</td>
+            <td class="num">${fmtNum(metrics.precision_at_100, 4)}</td>
+            <td class="num">${fmtNum(metrics.precision_at_500, 4)}</td>
+          </tr>`);
+        });
+        return rows;
+      }).join("");
+      const pooledDelta = pooled.deltas?.overall || {};
+      const pooledAnonnetDelta = pooled.deltas?.anonnet || {};
+      $("#currentPooledB").innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Model</th><th>Split</th><th class="num">ROC-AUC</th><th class="num">AP</th><th class="num">F1</th><th class="num">P@100</th><th class="num">P@500</th></tr></thead>
+        <tbody>${pooledRows}</tbody>
+      </table></div>
+      <div class="muted small" style="margin-top:8px">c6 − c5 overall AP ${fmtSigned(pooledDelta.average_precision)} · AnonNet-only AP ${fmtSigned(pooledAnonnetDelta.average_precision)}. This control regresses, so c6 is not a production replacement.</div>`;
+    }
+
+    $("#currentProtocol").innerHTML = kvRows([
+      ["Status", `<span class="badge good">${escapeHtml(current.status || "current")}</span>`],
+      ["Protocol", escapeHtml(protocol.label || "AnonNet-only reverse-edge-aware split")],
+      ["Scope", escapeHtml(protocol.scope || "AnonNet source only")],
+      ["Seed", fmtInt(protocol.seed)],
+      ["Test pairs", `${fmtInt(protocol.test_positive_count)} positive · ${fmtInt(protocol.test_negative_count)} negative`],
+      ["Threshold policy", escapeHtml(protocol.threshold_selection || "validation maximum F1")],
+      ["Metric source", escapeHtml(current.source || "Week 3 prediction CSV artifacts")],
+      ["Primary report", escapeHtml((current.artifacts || []).find((item) => item.label === "Week 3 report")?.path || "not present")],
+    ]);
+    renderArtifactTable($("#currentArtifacts"), current.artifacts || []);
+  }
+
   function renderTraining() {
     const experiment = state.experiment;
     if (!experiment) return;
@@ -2087,8 +2336,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     const gnn = experiment.gnn;
     const baseline = experiment.baseline;
     $("#evaluationStatus").innerHTML = gnn.available
-      ? `<div class="banner good"><strong>GraphSAGE evaluation available.</strong> Metrics below come from <code>ml/experiments/graphsage_link_prediction/metrics.json</code>.</div>`
-      : `<div class="banner warn"><strong>GraphSAGE metrics are not available.</strong> ${escapeHtml(gnn.reason)} Only the structural baseline is shown as a real result.</div>`;
+      ? `<div class="banner info"><strong>Legacy GraphSAGE evaluation available.</strong> Metrics below come from <code>ml/experiments/graphsage_link_prediction/metrics.json</code>. Use Current Evaluation for Week 3 Protocol E.</div>`
+      : `<div class="banner warn"><strong>Legacy GraphSAGE metrics are not available.</strong> ${escapeHtml(gnn.reason)} Only the structural baseline is shown as a real result.</div>`;
 
     if (gnn.available && gnn.metrics) {
       const metrics = gnn.metrics.test;

@@ -3,11 +3,15 @@
 **Member 2 deliverable** for *AtmoGraph - AI-Powered Global Supply Chain Disruption
 Prediction System*.
 
-This service turns unstructured news into structured supply-chain intelligence:
-entities, disruption category, severity, event-level risk, graph matches and a
-GNN-ready payload. It does **not** train the GNN or own the Neo4j schema.
+This service ingests news and extracts structured entity mentions with provenance. It does **not** provide validated disruption severity, company risk, or delay predictions, train the GNN, or own the Neo4j schema.
 
 ---
+
+## Local integration update
+
+`POST /api/nlp/analyze` now accepts the existing `Article` schema, saves the article, and runs the existing extractor and annotation store. `source_type` supports `manual` alongside `rss` and `mock`; manually submitted text is never labeled as fetched RSS by default. Manual submissions are included in article statistics.
+
+The backend calls this endpoint over HTTP, matches exact unique graph names/explicit aliases, and stores unverified keyword signals and provenance in Neo4j. No second NER pipeline was created. This bridge is documented in [the local demo guide](../docs/integration/local_demo.md). Validated severity/risk classification remains unsupported. The original phase table below describes the standalone NLP deliverable; backend graph integration is now available through the bridge.
 
 ## 1. Current status
 
@@ -27,8 +31,7 @@ GNN-ready payload. It does **not** train the GNN or own the Neo4j schema.
 Phase 3 is implemented and covered by **108 passing pytest tests** (65 from
 Phases 1-2 plus 43 new Phase 3 tests). Tests use mocked RSS responses and the
 locally installed `en_core_web_sm` model; they never require live internet access
-or a model download. Disruption classification, graph matching, risk scoring and
-Neo4j writes are intentionally **not** implemented yet.
+or a model download. Validated disruption/severity/risk classification remains future work. Exact graph matching and Neo4j persistence are now handled by the backend bridge; they are not duplicated inside the NLP service.
 
 ---
 

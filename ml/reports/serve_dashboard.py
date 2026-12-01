@@ -302,6 +302,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if path == "/api/experiment":
                 self._send_json(self.dashboard.experiment)
                 return
+            if path == "/api/week3":
+                self._send_json(self.dashboard.week3)
+                return
             if path == "/api/predict":
                 self._send_error_json("Use POST for prediction", HTTPStatus.METHOD_NOT_ALLOWED)
                 return
@@ -372,6 +375,7 @@ def main() -> int:
                 "edges": dashboard.num_edges,
                 "gnn_status": dashboard.experiment["gnn"]["status"],
                 "baseline_available": dashboard.experiment["baseline"] is not None,
+                "week3_available": dashboard.week3["available"],
             },
             indent=2,
         ),

@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -8,6 +9,7 @@ from ml.inference.predict import (
     build_link_prediction_record,
     build_risk_prediction_record,
     ensure_checkpoint_available,
+    LinkPredictionRecord,
 )
 
 
@@ -35,6 +37,7 @@ def test_link_prediction_contract_has_no_risk_fields():
     assert record["link_score"] == pytest.approx(0.81)
     assert record["source"]["id"] == "icsplc:1"
     assert record["model"]["name"] == "GraphSAGE"
+    assert isinstance(record["warnings"], list)
     assert "risk_score" not in record
     assert "risk_level" not in record
     assert "risk_score" not in json.dumps(record)
@@ -76,3 +79,17 @@ def test_risk_prediction_is_explicitly_unsupported():
 def test_missing_checkpoint_has_clear_error(tmp_path):
     with pytest.raises(CheckpointUnavailableError, match="No score was generated"):
         ensure_checkpoint_available(tmp_path / "missing.pt")
+
+
+@pytest.mark.parametrize("field,value", [
+    ("source", {"id": "wrong"}),
+    ("target", {"id": "wrong"}),
+    ("link_score", True),
+    ("link_score", "0.5"),
+    ("probability_calibrated", 0),
+    ("probability_calibrated", "false"),
+])
+def test_record_rejects_metadata_and_type_drift(field, value):
+    record = LinkPredictionRecord(**_record())
+    with pytest.raises(ValueError):
+        replace(record, **{field: value})

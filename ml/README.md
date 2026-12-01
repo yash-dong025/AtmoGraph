@@ -37,6 +37,7 @@ ml/
 ├── experiments/               # original and Phase 2 artifacts
 ├── inference/
 │   ├── __init__.py
+│   ├── link_predictor.py      # checkpoint-backed local scorer
 │   └── predict.py             # link-prediction output contract
 ├── models/
 │   ├── __init__.py
@@ -298,6 +299,42 @@ Rules:
 - No `risk_score`, `risk_level`, `LOW`/`MEDIUM`/`HIGH`, or `disruption_risk` fields are part of this contract.
 - `build_risk_prediction_record()` raises `RiskPredictionUnsupportedError`; disruption risk requires verified labels and a dedicated model.
 - Missing checkpoints raise `CheckpointUnavailableError` with an explicit no-score message.
+
+`ml/inference/link_predictor.py` implements the local scorer:
+
+```python
+from ml.inference.link_predictor import LinkPredictionPredictor
+
+predictor = LinkPredictionPredictor(
+    "ml/experiments/graphsage_link_prediction/checkpoint.pt"
+)
+record = predictor.score_pair("anonnet:n0", "anonnet:n1")
+```
+
+The predictor:
+- loads the checkpoint and rebuilds the matching graph context from `datasets/`;
+- validates ordered feature names and `in_channels` against the checkpoint;
+- supports the original random-split protocol and rejects other protocol checkpoints rather than using the wrong graph context;
+- uses the checkpoint's model family (`AtmoGraphSAGE` or `AtmoGraphSAGESourceCat`);
+- scores directed pairs and returns a `LinkPredictionRecord`;
+- rejects unknown node IDs with `UnknownNodeError` and no score;
+- raises `CheckpointCompatibilityError` on feature/model drift.
+
+The backend adapter is `POST /api/v1/link-predictions` with request `{"source_id": ..., "target_id": ...}`. It uses ML research node IDs only. Backend demo IDs such as `supplier_india` are not mapped to ML IDs and return `404` with no score. Missing checkpoints or ML dependencies return `503` without a score. The adapter never converts link scores into risk scores or delay days.
+
+IDs are opaque strings of 1–200 printable characters without whitespace. IC-SPLC node IDs start with `icsplc:`, while their dataset label is `ic_splc`. Response metadata IDs must match the requested pair. Malformed/non-finite logits, invalid scores, or mismatched returned IDs fail with `502`; adapter/model initialization failures return `503`. No fallback score is returned.
+
+The graph is directed, but the existing dot-product decoder is symmetric and cannot distinguish pair direction. Cross-source pairs were excluded from evaluation. Scores remain experimental, uncalibrated, and unsupported for disruption-risk or delay forecasting.
+
+See [API contract](../docs/api/api_contract.md#43-backend-inference-adapter) for required graph files and server startup. `ML_LINK_CHECKPOINT` selects a compatible local artifact when set in the backend process environment before startup. Restart after changing artifacts. No retraining is required for this integration. The original checkpoint does not contain a graph fingerprint or fitted scaler; preserve the original datasets/splits.
+
+Run the real backend/model regression separately from mocked and synthetic tests, from the repository root:
+
+```bash
+RUN_REAL_ML_SMOKE=1 .venv/bin/python -m pytest backend/tests/test_real_link_inference.py
+```
+
+This opt-in test uses the existing checkpoint and graph without mocks, checks saved evaluation scores for all three sources, and checks unknown source/target API errors. It requires local artifacts and runs with `ML_LINK_CHECKPOINT` unset. It does not exercise a live Neo4j/NLP/React workflow.
 
 The local dashboard endpoint `POST /api/predict` keeps its existing `score`, `logit`, and `threshold` fields for compatibility and adds `link_score`, `task`, `score_type`, `probability_calibrated`, and `link_prediction_record`.
 

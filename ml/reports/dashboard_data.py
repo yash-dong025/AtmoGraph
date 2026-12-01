@@ -18,6 +18,11 @@ import pandas as pd
 
 from ml.inference.predict import build_link_prediction_record
 from ml.reports.category_normalization import aggregate_categories, classify_category
+from ml.training.evaluate_link_prediction_baseline import (
+    binary_metrics,
+    threshold_from_validation,
+)
+from ml.training.phase2_utils import precision_at_k
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASETS_DIR = PROJECT_ROOT / "datasets"
@@ -44,6 +49,49 @@ RUN_SUMMARY_PATH = EXPERIMENT_DIR / "run_summary.json"
 
 PHASE2_DIR = PROJECT_ROOT / "ml" / "experiments" / "graphsage_phase2"
 PHASE2_SUMMARY_PATH = PHASE2_DIR / "summary.json"
+
+WEEK3_ANONNET_DIR = PROJECT_ROOT / "ml" / "experiments" / "week3_anonnet_recovery"
+WEEK3_E_PREDICTIONS_DIR = WEEK3_ANONNET_DIR / "predictions" / "E"
+WEEK3_GOAL_B_DIR = PROJECT_ROOT / "ml" / "experiments" / "week3_goal_b"
+WEEK3_B_PREDICTIONS_DIR = WEEK3_GOAL_B_DIR / "predictions" / "B"
+WEEK3_REPORT_PATH = PROJECT_ROOT / "ml" / "reports" / "week3_goal_b_completion_report.md"
+ANONNET_COMPANIES_PATH = PROCESSED_DIR / "companies" / "companies_anonnet.csv"
+CATEGORY_MAPPINGS_PATH = TRAINING_DIR / "category_mappings.json"
+WEEK3_SEED = 42
+WEEK3_E_MODEL_ORDER = (
+    "c2_flags8",
+    "c3_current_struct",
+    "c5_current_struct_cat",
+    "c6_anonnet_products",
+    "directed_preferential_attachment",
+    "undirected_preferential_attachment",
+    "directed_common_neighbors",
+    "undirected_common_neighbors",
+)
+WEEK3_MODEL_LABELS = {
+    "c2_flags8": "c2 · static flags only",
+    "c3_current_struct": "c3 · current + train-only structural",
+    "c5_current_struct_cat": "c5 · structural + categorical",
+    "c6_anonnet_products": "c6 · c5 + recovered AnonNet products",
+    "directed_preferential_attachment": "Directed preferential attachment",
+    "undirected_preferential_attachment": "Undirected preferential attachment",
+    "directed_common_neighbors": "Directed common neighbors",
+    "undirected_common_neighbors": "Undirected common neighbors",
+}
+WEEK3_MODEL_ROLES = {
+    "c6_anonnet_products": "current GNN candidate",
+    "directed_preferential_attachment": "strongest ranker",
+    "c5_current_struct_cat": "previous GNN baseline",
+    "c3_current_struct": "ablation",
+    "c2_flags8": "ablation",
+}
+WEEK3_METRIC_KEYS = (
+    "roc_auc",
+    "average_precision",
+    "f1",
+    "precision_at_100",
+    "precision_at_500",
+)
 EXPERIMENT_CATALOG_VERSION = 1
 CATALOG_METRIC_FIELDS = (
     "roc_auc",
@@ -146,7 +194,7 @@ def parse_csv_list(value: str | None) -> list[str]:
 def artifact_record(path: Path, label: str) -> dict[str, Any]:
     return {
         "label": label,
-        "path": str(path.relative_to(PROJECT_ROOT)),
+        "path": _display_path(path),
         "exists": path.exists(),
         "bytes": path.stat().st_size if path.exists() else 0,
     }
@@ -303,6 +351,437 @@ def build_experiment_catalog(
     }
 
 
+def _week3_model_label(model_name: str) -> str:
+    return WEEK3_MODEL_LABELS.get(model_name, model_name)
+
+
+def _week3_model_role(model_name: str) -> str | None:
+    return WEEK3_MODEL_ROLES.get(model_name)
+
+
+def _model_metrics(
+    models: dict[str, dict[str, Any]],
+    model_name: str,
+) -> dict[str, Any] | None:
+    model = models.get(model_name)
+    return model.get("metrics") if isinstance(model, dict) else None
+
+
+def _read_week3_predictions(
+    predictions_dir: Path,
+    model_name: str,
+) -> dict[str, Any] | None:
+    split_frames: dict[str, pd.DataFrame] = {}
+    for split in ("val", "test"):
+        path = predictions_dir / f"{model_name}_{split}.csv"
+        if not path.exists():
+            return None
+        frame = pd.read_csv(path)
+        required = {"label", "score"}
+        if not required.issubset(frame.columns):
+            raise ValueError(
+                f"{_display_path(path)} is missing required columns: {sorted(required - set(frame.columns))}"
+            )
+        frame = frame.copy()
+        frame["label"] = pd.to_numeric(frame["label"], errors="coerce").astype("Int64")
+        frame["score"] = pd.to_numeric(frame["score"], errors="coerce")
+        frame = frame.dropna(subset=["label", "score"])
+        if frame.empty:
+            return None
+        frame["label"] = frame["label"].astype(int)
+        if "source" not in frame.columns:
+            frame["source"] = "unknown"
+        split_frames[split] = frame
+    return {
+        "validation": split_frames["val"],
+        "test": split_frames["test"],
+        "validation_path": predictions_dir / f"{model_name}_val.csv",
+        "test_path": predictions_dir / f"{model_name}_test.csv",
+    }
+
+
+def _metrics_at_threshold(
+    labels: np.ndarray,
+    scores: np.ndarray,
+    threshold: float,
+) -> dict[str, Any]:
+    metrics = binary_metrics(labels, scores, threshold)
+    metrics["precision_at_100"] = precision_at_k(labels, scores, 100)
+    metrics["precision_at_500"] = precision_at_k(labels, scores, 500)
+    return metrics
+
+
+def _week3_metrics(pair: dict[str, Any]) -> dict[str, Any]:
+    validation = pair["validation"]
+    test = pair["test"]
+    threshold = float(
+        threshold_from_validation(
+            validation["label"].to_numpy(dtype=int),
+            validation["score"].to_numpy(dtype=float),
+        )["threshold"]
+    )
+    metrics = _metrics_at_threshold(
+        test["label"].to_numpy(dtype=int),
+        test["score"].to_numpy(dtype=float),
+        threshold,
+    )
+    metrics["threshold"] = threshold
+    metrics["counts"] = {
+        "positive": int(test["label"].sum()),
+        "negative": int((test["label"] == 0).sum()),
+        "rows": int(len(test)),
+    }
+    return metrics
+
+
+def _metric_delta(
+    candidate: dict[str, Any] | None,
+    reference: dict[str, Any] | None,
+    keys: tuple[str, ...] = WEEK3_METRIC_KEYS,
+) -> dict[str, Any]:
+    if not candidate or not reference:
+        return {}
+    result: dict[str, Any] = {}
+    for key in keys:
+        value = candidate.get(key)
+        baseline = reference.get(key)
+        if value is None or baseline is None:
+            result[key] = None
+        else:
+            result[key] = float(value) - float(baseline)
+    return result
+
+
+def _pooled_protocol_b_metrics(
+    predictions_dir: Path,
+    model_name: str,
+) -> dict[str, Any] | None:
+    pair = _read_week3_predictions(predictions_dir, model_name)
+    if pair is None:
+        return None
+    validation = pair["validation"]
+    test = pair["test"]
+    threshold = float(
+        threshold_from_validation(
+            validation["label"].to_numpy(dtype=int),
+            validation["score"].to_numpy(dtype=float),
+        )["threshold"]
+    )
+    overall = _metrics_at_threshold(
+        test["label"].to_numpy(dtype=int),
+        test["score"].to_numpy(dtype=float),
+        threshold,
+    )
+    anonnet_frame = test[test["source"].astype(str) == "anonnet"]
+    if not anonnet_frame.empty and anonnet_frame["label"].nunique() == 2:
+        anonnet = _metrics_at_threshold(
+            anonnet_frame["label"].to_numpy(dtype=int),
+            anonnet_frame["score"].to_numpy(dtype=float),
+            threshold,
+        )
+    else:
+        anonnet = None
+    return {
+        "model_name": model_name,
+        "model_label": _week3_model_label(model_name),
+        "threshold": threshold,
+        "overall": overall,
+        "anonnet": anonnet,
+    }
+
+
+def _product_tokens(value: Any) -> list[str]:
+    text = clean_text(value)
+    if not text:
+        return []
+    return [token.strip() for token in text.split(",") if token.strip()]
+
+
+def _unique_product_tokens(value: Any) -> list[str]:
+    seen: set[str] = set()
+    unique: list[str] = []
+    for token in _product_tokens(value):
+        if token not in seen:
+            seen.add(token)
+            unique.append(token)
+    return unique
+
+
+def _product_count_bucket(count: int) -> str:
+    if count <= 0:
+        return "missing"
+    if count == 1:
+        return "1"
+    if count == 2:
+        return "2"
+    if count <= 4:
+        return "3-4"
+    if count <= 8:
+        return "5-8"
+    return "9+"
+
+
+def build_product_feature_metadata(
+    companies_path: Path = ANONNET_COMPANIES_PATH,
+    category_mappings_path: Path = CATEGORY_MAPPINGS_PATH,
+) -> dict[str, Any] | None:
+    if not companies_path.exists():
+        return None
+    frame = pd.read_csv(
+        companies_path,
+        dtype={"company_id": str, "products": str},
+        usecols=["company_id", "products", "product_count"],
+    )
+    if frame["company_id"].duplicated().any():
+        raise ValueError("AnonNet company file contains duplicate company_id values")
+
+    unique_products: list[list[str]] = []
+    raw_counts: list[int] = []
+    for _, row in frame.iterrows():
+        products = _unique_product_tokens(row["products"])
+        unique_products.append(products)
+        raw_count = row["product_count"]
+        raw_counts.append(
+            len(_product_tokens(row["products"]))
+            if is_missing(raw_count)
+            else max(0, int(raw_count))
+        )
+
+    secondary_values = [products[1] for products in unique_products if len(products) >= 2]
+    tertiary_values = [products[2] for products in unique_products if len(products) >= 3]
+    unique_counts = np.array([len(products) for products in unique_products], dtype=np.int64)
+    bucket_labels = ["missing", "1", "2", "3-4", "5-8", "9+"]
+    bucket_counts = {label: 0 for label in bucket_labels}
+    for count in unique_counts:
+        bucket_counts[_product_count_bucket(int(count))] += 1
+
+    mappings = read_json(category_mappings_path, {}) or {}
+    base_cardinalities = []
+    for field in ("country", "industry", "product_category"):
+        values = mappings.get(field, {}) if isinstance(mappings, dict) else {}
+        base_cardinalities.append(int(len(values)) + 1 if isinstance(values, dict) else None)
+    categorical_cardinalities = [
+        len(set(secondary_values)) + 1,
+        len(set(tertiary_values)) + 1,
+        len(bucket_labels),
+    ]
+    extended = [
+        value
+        for value in [*base_cardinalities, *categorical_cardinalities]
+        if value is not None
+    ]
+    return {
+        "source_file": _display_path(companies_path),
+        "nodes": int(len(frame)),
+        "nodes_with_product_list": int((unique_counts > 0).sum()),
+        "nodes_missing_product_list": int((unique_counts == 0).sum()),
+        "nodes_multi_product": int((unique_counts > 1).sum()),
+        "unique_product_count_mean": float(unique_counts.mean()) if len(unique_counts) else 0.0,
+        "unique_product_count_max": int(unique_counts.max()) if len(unique_counts) else 0,
+        "raw_product_count_max": int(max(raw_counts)) if raw_counts else 0,
+        "secondary_product_vocabulary": int(len(set(secondary_values))),
+        "tertiary_product_vocabulary": int(len(set(tertiary_values))),
+        "categorical_fields": [
+            "anonnet_secondary_product_code",
+            "anonnet_tertiary_product_code",
+            "anonnet_product_count_bucket",
+        ],
+        "categorical_cardinalities": categorical_cardinalities,
+        "base_category_cardinalities": base_cardinalities,
+        "extended_category_cardinalities": extended,
+        "count_bucket_labels": bucket_labels,
+        "count_bucket_counts": bucket_counts,
+        "c6_numeric_dimension": 150,
+        "leakage_control": (
+            "Static product text only. No edge labels, edge years, or train/test "
+            "outcomes are used to construct these fields."
+        ),
+    }
+
+
+def _week3_analysis(
+    models: dict[str, dict[str, Any]],
+    deltas: dict[str, Any],
+    pooled: dict[str, Any],
+) -> list[str]:
+    primary = models.get("c6_anonnet_products")
+    previous = models.get("c5_current_struct_cat")
+    baseline = models.get("directed_preferential_attachment")
+    findings: list[str] = []
+    if primary and previous:
+        delta = deltas["c6_minus_c5_anonnet_only"]
+        findings.append(
+            "Recovered AnonNet product fields move c6 to AP "
+            f"{primary['metrics']['average_precision']:.4f} from c5 "
+            f"{previous['metrics']['average_precision']:.4f} "
+            f"({delta['average_precision']:+.4f}); ROC-AUC changes by "
+            f"{delta['roc_auc']:+.4f}, while F1 changes by {delta['f1']:+.4f}."
+        )
+    if primary and baseline:
+        delta = deltas["c6_minus_directed_pa_anonnet_only"]
+        findings.append(
+            "Directed preferential attachment remains the strongest ranker. "
+            f"c6 AP is {delta['average_precision']:+.4f} relative to directed PA "
+            f"and ROC-AUC is {delta['roc_auc']:+.4f} relative to directed PA."
+        )
+    if pooled.get("available"):
+        pooled_delta = pooled.get("deltas", {}).get("overall", {})
+        anonnet_delta = pooled.get("deltas", {}).get("anonnet", {})
+        findings.append(
+            "Pooled Protocol B is a negative control: c6 overall AP changes by "
+            f"{pooled_delta.get('average_precision', 0.0):+.4f} and AnonNet-only AP "
+            f"changes by {anonnet_delta.get('average_precision', 0.0):+.4f} versus c5."
+        )
+        if (pooled_delta.get("average_precision") or 0.0) < 0:
+            findings.append(
+                "Because the pooled negative control regresses, c6 must not be "
+                "promoted as a production or universally better AnonNet ranker."
+            )
+    findings.append(
+        "These are source-scoped AnonNet link-prediction results. They are not "
+        "pooled, cross-source, disruption-risk, delay-duration, or ripple-severity results."
+    )
+    return findings
+
+
+def build_week3_evaluation(
+    protocol_e_predictions_dir: Path = WEEK3_E_PREDICTIONS_DIR,
+    protocol_b_predictions_dir: Path = WEEK3_B_PREDICTIONS_DIR,
+    companies_path: Path = ANONNET_COMPANIES_PATH,
+    category_mappings_path: Path = CATEGORY_MAPPINGS_PATH,
+) -> dict[str, Any]:
+    artifacts = [
+        artifact_record(protocol_e_predictions_dir / "c6_anonnet_products_test.csv", "c6 Protocol E test predictions"),
+        artifact_record(protocol_e_predictions_dir / "c6_anonnet_products_val.csv", "c6 Protocol E validation predictions"),
+        artifact_record(protocol_e_predictions_dir / "c5_current_struct_cat_test.csv", "c5 Protocol E test predictions"),
+        artifact_record(protocol_e_predictions_dir / "directed_preferential_attachment_test.csv", "Directed PA Protocol E predictions"),
+        artifact_record(protocol_b_predictions_dir / "c6_anonnet_products_test.csv", "c6 Protocol B test predictions"),
+        artifact_record(companies_path, "AnonNet companies"),
+        artifact_record(category_mappings_path, "Category mappings"),
+        artifact_record(WEEK3_REPORT_PATH, "Week 3 report"),
+    ]
+    models: dict[str, dict[str, Any]] = {}
+    warnings: list[str] = []
+    for model_name in WEEK3_E_MODEL_ORDER:
+        try:
+            pair = _read_week3_predictions(protocol_e_predictions_dir, model_name)
+            if pair is None:
+                continue
+            models[model_name] = {
+                "name": model_name,
+                "label": _week3_model_label(model_name),
+                "role": _week3_model_role(model_name),
+                "metrics": _week3_metrics(pair),
+                "source_artifact": _display_path(pair["test_path"]),
+            }
+        except Exception as exc:
+            warnings.append(f"Could not load {model_name}: {exc}")
+
+    if not models:
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": (
+                "Week 3 prediction artifacts are not present. Expected files under "
+                f"{_display_path(protocol_e_predictions_dir)}."
+            ),
+            "protocol": {"name": "E", "label": "AnonNet-only reverse-edge-aware split"},
+            "models": [],
+            "deltas": {},
+            "pooled_protocol_b": {"available": False, "models": [], "deltas": {}},
+            "feature_metadata": build_product_feature_metadata(companies_path, category_mappings_path),
+            "artifacts": artifacts,
+            "warnings": warnings,
+            "generated_at": utc_now(),
+        }
+
+    deltas = {
+        "c3_minus_c2_anonnet_only": {
+            "label": "c3 − c2",
+            **_metric_delta(
+                _model_metrics(models, "c3_current_struct"),
+                _model_metrics(models, "c2_flags8"),
+            ),
+        },
+        "c5_minus_c3_anonnet_only": {
+            "label": "c5 − c3",
+            **_metric_delta(
+                _model_metrics(models, "c5_current_struct_cat"),
+                _model_metrics(models, "c3_current_struct"),
+            ),
+        },
+        "c6_minus_c5_anonnet_only": {
+            "label": "c6 − c5",
+            **_metric_delta(
+                _model_metrics(models, "c6_anonnet_products"),
+                _model_metrics(models, "c5_current_struct_cat"),
+            ),
+        },
+        "c6_minus_directed_pa_anonnet_only": {
+            "label": "c6 − directed PA",
+            **_metric_delta(
+                _model_metrics(models, "c6_anonnet_products"),
+                _model_metrics(models, "directed_preferential_attachment"),
+            ),
+        },
+    }
+
+    pooled_models: dict[str, dict[str, Any]] = {}
+    for model_name in ("c5_current_struct_cat", "c6_anonnet_products"):
+        try:
+            pooled_model = _pooled_protocol_b_metrics(protocol_b_predictions_dir, model_name)
+            if pooled_model is not None:
+                pooled_models[model_name] = pooled_model
+        except Exception as exc:
+            warnings.append(f"Could not load pooled Protocol B for {model_name}: {exc}")
+    pooled_deltas = {
+        split: _metric_delta(
+            pooled_models.get("c6_anonnet_products", {}).get(split),
+            pooled_models.get("c5_current_struct_cat", {}).get(split),
+        )
+        for split in ("overall", "anonnet")
+    }
+    pooled = {
+        "available": bool(pooled_models),
+        "protocol": "B",
+        "label": "Pooled reverse-edge-aware split (negative control)",
+        "models": list(pooled_models.values()),
+        "deltas": pooled_deltas,
+        "warnings": [
+            "Pooled Protocol B is a negative control, not the source-scoped Week 3 target.",
+            "Under pooled training, c6 regresses versus c5 on overall and AnonNet-only metrics.",
+        ],
+    }
+
+    primary = models.get("c6_anonnet_products")
+    counts = primary["metrics"].get("counts", {}) if primary else {}
+    feature_metadata = build_product_feature_metadata(companies_path, category_mappings_path)
+    findings = _week3_analysis(models, deltas, pooled)
+    return {
+        "available": True,
+        "status": "current",
+        "generated_at": utc_now(),
+        "source": "recomputed from Week 3 prediction CSVs",
+        "protocol": {
+            "name": "E",
+            "label": "AnonNet-only reverse-edge-aware split",
+            "seed": WEEK3_SEED,
+            "test_positive_count": counts.get("positive"),
+            "test_negative_count": counts.get("negative"),
+            "test_rows": counts.get("rows"),
+            "scope": "AnonNet source only",
+            "threshold_selection": "validation maximum F1; test scored once",
+        },
+        "models": list(models.values()),
+        "deltas": deltas,
+        "analysis": findings,
+        "pooled_protocol_b": pooled,
+        "feature_metadata": feature_metadata,
+        "artifacts": artifacts,
+        "warnings": warnings,
+    }
+
+
 class DashboardData:
     def __init__(self) -> None:
         self._inference_lock = threading.Lock()
@@ -314,6 +793,7 @@ class DashboardData:
         self.dataset_metadata = read_json(DATASET_METADATA_PATH, {}) or {}
         self.analytics = self._build_analytics()
         self.experiment_catalog = build_experiment_catalog()
+        self.week3 = build_week3_evaluation()
         self.experiment = self._build_experiment()
 
     def _load_nodes(self) -> None:
@@ -900,15 +1380,24 @@ class DashboardData:
             },
             "artifacts": artifacts,
             "catalog": self.experiment_catalog,
+            "week3": self.week3,
             "warnings": [
                 "The structural baseline is not a GNN and is not a disruption-risk model.",
                 "No verified company-level risk labels are available.",
                 "Link prediction scores whether a supplier/customer edge is likely to exist.",
+                *self.week3.get("warnings", []),
             ],
             "generated_at": utc_now(),
         }
 
     def summary(self) -> dict[str, Any]:
+        week3_models = {
+            model["name"]: model for model in self.week3.get("models", [])
+        }
+        primary = week3_models.get("c6_anonnet_products", {}).get("metrics", {})
+        directed_pa = week3_models.get(
+            "directed_preferential_attachment", {}
+        ).get("metrics", {})
         return {
             "status": "ok",
             "generated_at": utc_now(),
@@ -930,6 +1419,16 @@ class DashboardData:
                 "catalog_version": self.experiment_catalog["catalog_version"],
                 "catalog_experiments": self.experiment_catalog["experiment_count"],
                 "phase2_catalog_available": self.experiment_catalog["phase2_available"],
+            },
+            "week3": {
+                "available": bool(self.week3.get("available")),
+                "status": self.week3.get("status"),
+                "protocol": self.week3.get("protocol", {}).get("name"),
+                "source": self.week3.get("source"),
+                "best_gnn_model": "c6_anonnet_products" if primary else None,
+                "best_gnn_average_precision": primary.get("average_precision"),
+                "best_gnn_roc_auc": primary.get("roc_auc"),
+                "directed_pa_average_precision": directed_pa.get("average_precision"),
             },
             "warnings": self.experiment["warnings"],
         }

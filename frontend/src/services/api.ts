@@ -6,20 +6,31 @@ import type {
   DownstreamResponse,
   DisruptionEvent,
   PredictionRecord,
+  LinkPredictionRequest,
+  LinkPredictionResponse,
   HealthStatus,
+  NewsArticle, NewsAnalysis, NewsSignal,
 } from '../types/api';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
 const client = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  timeout: 90000,
 });
 
 export const apiService = {
+  getNews: async (): Promise<{items: NewsArticle[]; total: number}> => (await client.get('/api/v1/news?limit=200')).data,
+  getSignals: async (): Promise<NewsSignal[]> => (await client.get('/api/v1/news/signals')).data,
+  ingestNews: async (): Promise<{total_saved: number; feeds_successful: number; feeds_failed: number; status: string}> => (await client.post('/api/v1/news/ingest')).data,
+  analyzeNews: async (article: NewsArticle): Promise<NewsAnalysis> => {
+    const {title, description, source, url, source_type, published_at} = article;
+    return (await client.post('/api/v1/news/analyze', {title, description, source, url, source_type, published_at})).data;
+  },
+  checkNlp: async (): Promise<{model_available: boolean; status: string}> => (await client.get('/api/v1/news/health')).data,
   // Health
   checkHealth: async (): Promise<HealthStatus> => {
     const response = await client.get<HealthStatus>('/health');
@@ -63,7 +74,13 @@ export const apiService = {
     return response.data;
   },
 
-  // Predictions (from Member 3 ML)
+  // Experimental ML link inference. Use ML graph IDs, not backend demo IDs.
+  predictLink: async (pair: LinkPredictionRequest): Promise<LinkPredictionResponse> => {
+    const response = await client.post<LinkPredictionResponse>('/api/v1/link-predictions', pair);
+    return response.data;
+  },
+
+  // Storage for caller-supplied risk/delay records; separate from ML link inference.
   postPrediction: async (prediction: PredictionRecord): Promise<PredictionRecord> => {
     const response = await client.post<PredictionRecord>('/api/v1/predictions', prediction);
     return response.data;

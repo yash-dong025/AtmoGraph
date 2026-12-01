@@ -66,7 +66,8 @@ def match_entity(entity, graph_nodes, threshold=0.78):
         node for node in graph_nodes
         if normalized in {
             normalize_name(node.get("name", "")),
-            normalize_name(node.get("id", ""))
+            normalize_name(node.get("id", "")),
+            *(normalize_name(alias) for alias in node.get("aliases", [])),
         }
     ]
 

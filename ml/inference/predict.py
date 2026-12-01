@@ -9,6 +9,7 @@ company-level labels and a dedicated model exist.
 from __future__ import annotations
 
 import math
+from numbers import Real
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +22,7 @@ DEFAULT_WARNINGS = (
     "This is a directed supplier/customer link score, not a disruption-risk prediction.",
     "The link score is uncalibrated and must not be interpreted as a verified probability.",
     "No verified company-level risk labels exist in the current datasets.",
+    "The current dot-product decoder is symmetric and cannot distinguish link direction.",
 )
 
 SCORE_SEMANTICS = (
@@ -35,6 +37,25 @@ class CheckpointUnavailableError(FileNotFoundError):
 
 class RiskPredictionUnsupportedError(NotImplementedError):
     """Raised when disruption-risk prediction is requested without labels/model."""
+
+
+class InvalidModelOutputError(ValueError):
+    """Raised when model outputs cannot safely produce link scores."""
+
+
+def validate_entity_id(node_id: str, field_name: str = "node_id") -> str:
+    """Validate opaque IDs without stripping or silently remapping them."""
+    if (
+        not isinstance(node_id, str)
+        or not 1 <= len(node_id) <= 200
+        or not node_id.isprintable()
+        or any(char.isspace() for char in node_id)
+    ):
+        raise ValueError(
+            f"{field_name} must be a non-empty string of at most 200 printable "
+            "characters without whitespace"
+        )
+    return node_id
 
 
 @dataclass(frozen=True)
@@ -56,12 +77,12 @@ class LinkPredictionRecord:
         self.validate()
 
     def validate(self) -> None:
-        if not isinstance(self.source_id, str) or not self.source_id.strip():
-            raise ValueError("source_id must be a non-empty string")
-        if not isinstance(self.target_id, str) or not self.target_id.strip():
-            raise ValueError("target_id must be a non-empty string")
+        validate_entity_id(self.source_id, "source_id")
+        validate_entity_id(self.target_id, "target_id")
         if self.source_id == self.target_id:
             raise ValueError("source_id and target_id must be different")
+        if isinstance(self.link_score, bool) or not isinstance(self.link_score, Real):
+            raise ValueError("link_score must be numeric, not a boolean or string")
         score = float(self.link_score)
         if not math.isfinite(score) or not 0.0 <= score <= 1.0:
             raise ValueError("link_score must be a finite value in [0, 1]")
@@ -71,12 +92,16 @@ class LinkPredictionRecord:
             raise ValueError("score_type must be model_score")
         if self.prediction_status != "experimental":
             raise ValueError("prediction_status must remain experimental")
-        if self.probability_calibrated:
+        if self.probability_calibrated is not False:
             raise ValueError("link scores are not calibrated probabilities")
         if not isinstance(self.source, dict) or not self.source:
             raise ValueError("source metadata is required")
         if not isinstance(self.target, dict) or not self.target:
             raise ValueError("target metadata is required")
+        if self.source.get("id") != self.source_id:
+            raise ValueError("source.id must match source_id")
+        if self.target.get("id") != self.target_id:
+            raise ValueError("target.id must match target_id")
         if not isinstance(self.model, dict) or not self.model:
             raise ValueError("model metadata is required")
         if not self.model.get("name"):
@@ -86,7 +111,9 @@ class LinkPredictionRecord:
 
     def to_dict(self) -> dict[str, Any]:
         self.validate()
-        return asdict(self)
+        record = asdict(self)
+        record["warnings"] = list(self.warnings)
+        return record
 
 
 def ensure_checkpoint_available(checkpoint_path: str | Path) -> Path:
@@ -138,7 +165,7 @@ def build_link_prediction_record(
     record = LinkPredictionRecord(
         source_id=source_id,
         target_id=target_id,
-        link_score=float(link_score),
+        link_score=link_score,
         source=source_metadata,
         target=target_metadata,
         model={

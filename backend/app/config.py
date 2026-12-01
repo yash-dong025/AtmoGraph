@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     NEO4J_PASSWORD: str = ""
     NEO4J_DATABASE: str = "neo4j"
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    NLP_BASE_URL: str = "http://127.0.0.1:8011"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

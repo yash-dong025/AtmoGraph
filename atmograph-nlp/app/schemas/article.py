@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.utils.helpers import utc_now
 
-SourceType = Literal["mock", "rss"]
+SourceType = Literal["mock", "rss", "manual"]
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _TRACKING_QUERY_KEYS = {
@@ -197,7 +197,7 @@ class Article(BaseModel):
     url: str = Field(default="", max_length=_MAX_URL_LENGTH, description="Canonical article URL, if available.")
     published_at: datetime | None = Field(default=None, description="Publication time normalized to UTC.")
     author: str | None = Field(default=None, max_length=500, description="Author or byline, if available.")
-    source_type: SourceType = Field(description="Where the record came from: ``mock`` or ``rss``.")
+    source_type: SourceType = Field(description="Article origin: mock, RSS, or manually submitted text.")
     content_hash: str = Field(
         default="",
         max_length=64,

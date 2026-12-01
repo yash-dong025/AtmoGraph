@@ -1,58 +1,63 @@
-# AtmoGraph End-to-End Data Flow
+# AtmoGraph integrated local data flow
 
-**Document:** Data Flow & Event Progression Specification  
-**Project:** AtmoGraph — Supply Chain Ripple Effect Predictor  
+This describes the implemented local research demo. See [startup and validation](../integration/local_demo.md).
 
----
-
-## 1. Disruption Detection & Ripple Propagation Flow
+## News, extraction, matching, and storage
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Feed as News RSS / GDELT
-    participant NLP as Member 2: NLP Service
-    participant Backend as Member 1: FastAPI Gateway
-    participant Neo4j as Member 1: Neo4j DBMS
-    participant UI as Member 4: React Dashboard
-
-    Feed->>NLP: Fetch raw RSS XML article items
-    NLP->>NLP: Deduplicate by normalized URL & hash
-    NLP->>NLP: Extract entities (spaCy NER + patterns)
-    NLP->>NLP: Match mention to Graph Entity (RapidFuzz >= 80% threshold)
-    NLP->>NLP: Classify disruption event & calculate risk score
-
-    NLP->>Backend: POST /api/v1/disruptions {id, entity_id, kind, severity, risk_score}
-    Backend->>Neo4j: Validate entity exists: MATCH (e:Entity {id: $entity_id})
-    Backend->>Neo4j: CREATE (:Disruption)-[:AFFECTS]->(e) & update e.risk_score
-    Backend-->>NLP: 201 Created
-
-    UI->>Backend: GET /api/v1/graph/downstream/mumbai_port?max_hops=3
-    Backend->>Neo4j: Cypher multi-hop traversal query
-    Neo4j-->>Backend: Nodes reached along SHIPS_TO / DISTRIBUTES_TO paths
-    Backend-->>UI: Return list of impacted downstream nodes with hop distance & risks
-    UI->>UI: Highlight affected supply chain paths in dashboard
+    participant UI as React dashboard
+    participant Backend as Backend FastAPI
+    participant NLP as Existing NLP service
+    participant RSS as Public RSS feeds
+    participant DB as Neo4j
+    UI->>Backend: POST /api/v1/news/ingest
+    Backend->>NLP: POST /api/news/ingest/rss
+    NLP->>RSS: Fetch configured feeds
+    NLP->>NLP: Normalize and deduplicate articles
+    NLP-->>Backend: Saved, duplicate, success and failure counters
+    Backend-->>UI: Ingestion result
+    UI->>Backend: GET /api/v1/news
+    Backend->>NLP: GET /api/news
+    NLP-->>UI: Stored articles through backend
+    UI->>Backend: POST /api/v1/news/analyze with selected or submitted text
+    Backend->>NLP: POST /api/nlp/analyze
+    NLP->>NLP: Existing spaCy and domain rules; persist annotations
+    NLP-->>Backend: Article and entity annotations with provenance
+    Backend->>DB: Read known entity IDs, names, and explicit aliases
+    Backend->>Backend: Unique exact matching; fuzzy suggestions require review
+    Backend->>Backend: Detect unverified keyword evidence
+    Backend->>DB: Merge NewsArticle, NewsSignal, and MENTIONS relationships
+    Backend-->>UI: Extraction, matching, signals and warnings
+    UI->>Backend: GET /api/v1/graph/downstream/{entity_id}
+    Backend->>DB: Directed shortest-path reachability up to requested hop limit
+    DB-->>UI: Reachable entity IDs and paths through backend
 ```
 
----
+News signals have no generated severity, risk, or delay. A mention is not proof of an effect. No configured keyword means no signal. Ambiguous and unmatched entities receive no fabricated graph ID. RSS failures are reported individually; successful feeds remain usable. Manually edited text is marked as manual input.
 
-## 2. ML Training, Inference, and Graph Augmentation Flow
+## Research graph and link inference
+
+The importer reads a connected named SAMPOQ subset from the existing processed graph and preserves node IDs. The local view has 160 entities and 319 observed directed relationships. It does not assign risk scores or transit times.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Data as Processed Graph Data
-    participant Feat as Feature Engineering
-    participant Model as PyG GraphSAGE GNN
-    participant Backend as FastAPI Gateway
-    participant Neo4j as Neo4j DBMS
-
-    Data->>Feat: Read edge index, node metadata & IC-SPLC embeddings
-    Feat->>Model: Construct 146-d node feature matrix & negative samples
-    Model->>Model: Train inductive GraphSAGE with neighbor sampling
-    Model->>Model: Predict candidate links between supplier and customer nodes
-    Model->>Backend: POST /api/v1/predictions {entity_id, model_name, risk_score, delay_days}
-    Backend->>Neo4j: CREATE (:Prediction)-[:PREDICTS]->(Entity)
-    Backend-->>Model: 201 Created
+    participant UI as React dashboard
+    participant Backend as Backend FastAPI
+    participant Predictor as Existing link predictor
+    participant Data as Original graph and feature files
+    participant Model as Preserved GraphSAGE checkpoint
+    UI->>Backend: POST /api/v1/link-predictions with source and target IDs
+    Backend->>Backend: Validate request IDs
+    Backend->>Predictor: score_pair with exact research IDs
+    Predictor->>Data: Rebuild original training graph context on first use
+    Predictor->>Model: Load compatible weights and encode training graph
+    Predictor->>Predictor: Resolve indices, decode pair, validate finite output
+    Predictor-->>Backend: Experimental LinkPredictionRecord
+    Backend->>Backend: Validate response schema and requested IDs
+    Backend-->>UI: Real uncalibrated link score, metadata and warnings
 ```
 
+The default checkpoint selects 136 ordered features from the existing feature pipeline. This flow does not retrain the model. The dot-product decoder is symmetric and cannot distinguish pair direction. Scores are not stored as risk/delay predictions. `/api/v1/predictions` and `/api/v1/disruptions` remain separate caller-supplied storage APIs.
+
+Errors are explicit: invalid request `422`, unknown ML node `404`, malformed upstream/model output `502`, and unavailable inference/NLP/Neo4j `503`. No error returns a fake score.

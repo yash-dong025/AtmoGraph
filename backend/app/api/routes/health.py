@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from neo4j.exceptions import Neo4jError
+from neo4j.exceptions import Neo4jError, DriverError
 from app.database.neo4j_connection import db
 
 router = APIRouter(tags=["Health"])
@@ -15,5 +15,5 @@ def health():
     try:
         db.verify_connection()
         return {"status": "healthy", "database": "connected"}
-    except (Neo4jError, OSError, RuntimeError):
+    except (Neo4jError, DriverError, OSError, RuntimeError):
         raise HTTPException(status_code=503, detail="Neo4j unavailable; check Neo4j Desktop and .env")
