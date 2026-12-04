@@ -1,5 +1,26 @@
 # AtmoGraph ML
 
+## Current model decision and reproducible handoff
+
+The existing experiments have been consolidated without retraining. See the [model card](MODEL_CARD.md), [validation-selected comparison](reports/model_selection.md), and [artifact handoff](artifacts/README.md).
+
+- Reverse-aware Protocol B pooled ranking favors **directed Preferential Attachment**: validation AP 0.698759, test AP 0.698602. Best existing pooled GNN is `c5_current_struct_cat`: validation AP 0.651078, test AP 0.655651.
+- SAMPOQ-only Protocol B ranking favors **undirected PA**: validation AP 0.637672, test AP 0.631844. The original served GNN has SAMPOQ test AP 0.512072, so named-company scores remain weak experimental evidence.
+- IC-SPLC temporal Protocol D favors the existing `c5_current_struct_cat` GNN by validation AP. Scores from different sources/protocols are not directly interchangeable.
+- The current backend default remains the original GraphSAGE **compatibility reference**, not a claimed benchmark winner. No model is silently promoted across incompatible protocols or score contracts.
+
+From the repository root:
+
+```bash
+.venv/bin/python -m ml.reports.model_selection
+.venv/bin/python -m ml.inference.artifacts verify
+.venv/bin/python -m ml.inference.artifacts smoke
+```
+
+The comparison generator needs the existing local prediction CSVs (many are ignored in Git) and saved shipment experiment metadata. Checked-in JSON/CSV/Markdown preserve the observed comparison even when those local inputs are unavailable. Missing inputs produce an explicit failure, not fabricated results. The artifact manifest covers the original served checkpoint only; it does not claim that later checkpoints have equivalent provenance.
+
+No new model training, dataset modification, external upload, commit, or push is part of this task. Sharing the combined data/checkpoint bundle remains subject to license clearance. Fresh-process portability was tested locally; installation on a genuinely new machine remains a separate check.
+
 ML/GNN research layer for the AtmoGraph supply-chain graph. It covers dataset analysis, graph preprocessing, link-prediction baselines, GraphSAGE experiments, a local dashboard, and contract tests.
 
 This is a research prototype. It is **not** a production GNN, it does not claim real-world risk accuracy, and it does not replace the existing dataset pipeline, backend, frontend, or NLP work.

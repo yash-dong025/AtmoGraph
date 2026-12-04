@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "task": "link_prediction",
+  "checkpoint": "ml/experiments/graphsage_link_prediction/checkpoint.pt",
+  "serving_role": "compatibility_reference_not_benchmark_winner",
+  "model": {
+    "name": "sage",
+    "class": "AtmoGraphSAGE",
+    "config": {
+      "model": "GraphSAGE",
+      "model_class": "AtmoGraphSAGE",
+      "in_channels": 136,
+      "hidden_channels": 64,
+      "out_channels": 32,
+      "dropout": 0.2,
+      "layers": 2,
+      "decoder": "dot_product"
+    },
+    "feature_names": [
+      "source_sampoq",
+      "source_ic_splc",
+      "source_anonnet",
+      "has_country",
+      "has_industry",
+      "has_product_category",
+      "embedding_available",
+      "is_anonymised",
+      "icsplc_emb_0",
+      "icsplc_emb_1",
+      "icsplc_emb_2",
+      "icsplc_emb_3",
+      "icsplc_emb_4",
+      "icsplc_emb_5",
+      "icsplc_emb_6",
+      "icsplc_emb_7",
+      "icsplc_emb_8",
+      "icsplc_emb_9",
+      "icsplc_emb_10",
+      "icsplc_emb_11",
+      "icsplc_emb_12",
+      "icsplc_emb_13",
+      "icsplc_emb_14",
+      "icsplc_emb_15",
+      "icsplc_emb_16",
+      "icsplc_emb_17",
+      "icsplc_emb_18",
+      "icsplc_emb_19",
+      "icsplc_emb_20",
+      "icsplc_emb_21",
+      "icsplc_emb_22",
+      "icsplc_emb_23",
+      "icsplc_emb_24",
+      "icsplc_emb_25",
+      "icsplc_emb_26",
+      "icsplc_emb_27",
+      "icsplc_emb_28",
+      "icsplc_emb_29",
+      "icsplc_emb_30",
+      "icsplc_emb_31",
+      "icsplc_emb_32",
+      "icsplc_emb_33",
+      "icsplc_emb_34",
+      "icsplc_emb_35",
+      "icsplc_emb_36",
+      "icsplc_emb_37",
+      "icsplc_emb_38",
+      "icsplc_emb_39",
+      "icsplc_emb_40",
+      "icsplc_emb_41",
+      "icsplc_emb_42",
+      "icsplc_emb_43",
+      "icsplc_emb_44",
+      "icsplc_emb_45",
+      "icsplc_emb_46",
+      "icsplc_emb_47",
+      "icsplc_emb_48",
+      "icsplc_emb_49",
+      "icsplc_emb_50",
+      "icsplc_emb_51",
+      "icsplc_emb_52",
+      "icsplc_emb_53",
+      "icsplc_emb_54",
+      "icsplc_emb_55",
+      "icsplc_emb_56",
+      "icsplc_emb_57",
+      "icsplc_emb_58",
+      "icsplc_emb_59",
+      "icsplc_emb_60",
+      "icsplc_emb_61",
+      "icsplc_emb_62",
+      "icsplc_emb_63",
+      "icsplc_emb_64",
+      "icsplc_emb_65",
+      "icsplc_emb_66",
+      "icsplc_emb_67",
+      "icsplc_emb_68",
+      "icsplc_emb_69",
+      "icsplc_emb_70",
+      "icsplc_emb_71",
+      "icsplc_emb_72",
+      "icsplc_emb_73",
+      "icsplc_emb_74",
+      "icsplc_emb_75",
+      "icsplc_emb_76",
+      "icsplc_emb_77",
+      "icsplc_emb_78",
+      "icsplc_emb_79",
+      "icsplc_emb_80",
+      "icsplc_emb_81",
+      "icsplc_emb_82",
+      "icsplc_emb_83",
+      "icsplc_emb_84",
+      "icsplc_emb_85",
+      "icsplc_emb_86",
+      "icsplc_emb_87",
+      "icsplc_emb_88",
+      "icsplc_emb_89",
+      "icsplc_emb_90",
+      "icsplc_emb_91",
+      "icsplc_emb_92",
+      "icsplc_emb_93",
+      "icsplc_emb_94",
+      "icsplc_emb_95",
+      "icsplc_emb_96",
+      "icsplc_emb_97",
+      "icsplc_emb_98",
+      "icsplc_emb_99",
+      "icsplc_emb_100",
+      "icsplc_emb_101",
+      "icsplc_emb_102",
+      "icsplc_emb_103",
+      "icsplc_emb_104",
+      "icsplc_emb_105",
+      "icsplc_emb_106",
+      "icsplc_emb_107",
+      "icsplc_emb_108",
+      "icsplc_emb_109",
+      "icsplc_emb_110",
+      "icsplc_emb_111",
+      "icsplc_emb_112",
+      "icsplc_emb_113",
+      "icsplc_emb_114",
+      "icsplc_emb_115",
+      "icsplc_emb_116",
+      "icsplc_emb_117",
+      "icsplc_emb_118",
+      "icsplc_emb_119",
+      "icsplc_emb_120",
+      "icsplc_emb_121",
+      "icsplc_emb_122",
+      "icsplc_emb_123",
+      "icsplc_emb_124",
+      "icsplc_emb_125",
+      "icsplc_emb_126",
+      "icsplc_emb_127"
+    ],
+    "seed": 42,
+    "protocol": "original_random_split",
+    "dataset_version": "atmo_graph_v1_015d0c924af0"
+  },
+  "files": [
+    {
+      "path": "ml/experiments/graphsage_link_prediction/checkpoint.pt",
+      "role": "checkpoint",
+      "bytes": 94965,
+      "sha256": "7c1abf5688cd60ffc30875f264106ca1195a014c806c90425ffd267520ee4de6"
+    },
+    {
+      "path": "datasets/processed/graph/nodes.csv",
+      "role": "graph_context",
+      "bytes": 16985281,
+      "sha256": "9dbd7c871a4930b2b88b7686530dbac11073eaddc307ba2658ff574e6a1d7e7a"
+    },
+    {
+      "path": "datasets/processed/graph/edges.csv",
+      "role": "graph_context",
+      "bytes": 17169567,
+      "sha256": "c5e46c481026939c756ed1a242a90f23e399841a9f6f5a31f416fb472acaf11a"
+    },
+    {
+      "path": "datasets/processed/graph/node_features.csv",
+      "role": "graph_context",
+      "bytes": 10332500,
+      "sha256": "c2149400eeaf66070a4ebbeb06612d7451d509cae2a66f56ac586395c7a51ac3"
+    },
+    {
+      "path": "datasets/training/node_index_mapping.csv",
+      "role": "graph_context",
+      "bytes": 2982791,
+      "sha256": "343594cc725a2ddaa422695b071d4909a3d9f4fc210409d8dd4c892237338caf"
+    },
+    {
+      "path": "datasets/training/edge_index.csv",
+      "role": "graph_context",
+      "bytes": 16772211,
+      "sha256": "9f0c1581a8faf18f8b7880942dc7fb5ce7602733b5018093cbd88e2e4d4a42bf"
+    },
+    {
+      "path": "datasets/training/node_embeddings.parquet",
+      "role": "graph_context",
+      "bytes": 26658491,
+      "sha256": "c47804cb3bf104aabcaa549062743de752fc7f4e46dc611a780af0f5ac399dcb"
+    },
+    {
+      "path": "datasets/training/dataset_splits.json",
+      "role": "graph_context",
+      "bytes": 15426370,
+      "sha256": "6639d40f95c0531273ecac878a7c45ea9455fa9ac13c646579525fa43bd0c991"
+    },
+    {
+      "path": "ml/inference/predict.py",
+      "role": "runtime_code",
+      "bytes": 7787,
+      "sha256": "dea5353011603dbd1042336094f44c6d0d3882a44c11c1ac3ca73b8367244dbb"
+    },
+    {
+      "path": "ml/inference/link_predictor.py",
+      "role": "runtime_code",
+      "bytes": 14640,
+      "sha256": "10b62cdf78efb5672c0b46b2b95f9822f0e263261953c972655639cba5ec48fe"
+    },
+    {
+      "path": "ml/inference/artifacts.py",
+      "role": "runtime_code",
+      "bytes": 15907,
+      "sha256": "1006d6e0f6426dfdaf8bc63132362c27ca7fc6e25714687c49826ec18b5925f6"
+    },
+    {
+      "path": "ml/models/gcn_model.py",
+      "role": "runtime_code",
+      "bytes": 4290,
+      "sha256": "56a7b516092300085d738c658b7876153dae4157e1369cf7ca69988f206f082b"
+    },
+    {
+      "path": "ml/models/phase2_graphsage.py",
+      "role": "runtime_code",
+      "bytes": 4006,
+      "sha256": "23e3f3034653e99e6b1799e19b1dfc49c42ef6ef41518dd3a7b98ae9fb63dbaf"
+    },
+    {
+      "path": "ml/preprocessing/feature_engineering.py",
+      "role": "runtime_code",
+      "bytes": 13564,
+      "sha256": "6999e67cbf1fb0235539e876f17b252a5425b31d947868f79697857bd99d8377"
+    },
+    {
+      "path": "ml/training/phase2_utils.py",
+      "role": "runtime_code",
+      "bytes": 45259,
+      "sha256": "c4472e8cb6b0f558ff6c77d1d61bab2a6220ad1e1c7b0e14873289bd4330a9cd"
+    },
+    {
+      "path": "ml/training/evaluate_link_prediction_baseline.py",
+      "role": "runtime_code",
+      "bytes": 28187,
+      "sha256": "dcea025954fe1990231540f94803e59882311531f50fe3847b757da7841226db"
+    },
+    {
+      "path": "ml/experiments/graphsage_link_prediction/dataset_metadata.json",
+      "role": "reference",
+      "bytes": 1620,
+      "sha256": "0758090c23e7e2c0a652d814ea354474391887878571695bcf0c46be32b50cac"
+    },
+    {
+      "path": "ml/experiments/graphsage_link_prediction/test_predictions.csv",
+      "role": "reference",
+      "bytes": 3231137,
+      "sha256": "1f518eaf934233d73e0c516f67c43eb302780887ae7239cfc03a7c18b2eba22b"
+    },
+    {
+      "path": "ml/requirements-inference-tested.txt",
+      "role": "reference",
+      "bytes": 277,
+      "sha256": "a851dfe8555b0e6224a306ded298f809e5b1d0fe7fc0d348e6ec6bfb55dcd43c"
+    },
+    {
+      "path": "datasets/metadata/source_licenses.md",
+      "role": "reference",
+      "bytes": 2108,
+      "sha256": "21382fac4a7162c911e71e5f924affa9b9338d9b5896795718b092e2f4065c26"
+    },
+    {
+      "path": "datasets/processed/graph/graph_metadata.json",
+      "role": "reference",
+      "bytes": 2594,
+      "sha256": "24c81f82338a181dacd6a760636be19a4b13831a8484604d1e165f8be3c14a2e"
+    }
+  ],
+  "training_identity": {
+    "status": "matched_recorded_training_fingerprints",
+    "matched_paths": [
+      "datasets/processed/graph/edges.csv",
+      "datasets/processed/graph/node_features.csv",
+      "datasets/processed/graph/nodes.csv",
+      "datasets/training/edge_index.csv",
+      "datasets/training/node_index_mapping.csv"
+    ],
+    "observed_only_paths": [
+      "datasets/training/dataset_splits.json",
+      "datasets/training/node_embeddings.parquet"
+    ],
+    "limitation": "Original training metadata did not fingerprint embeddings/splits or save fitted preprocessing. Companion hashes bind the observed smoke-tested bundle, not historical proof for those inputs."
+  },
+  "environment": {
+    "python": "3.13.15",
+    "platform": "Darwin",
+    "machine": "arm64",
+    "torch_device": "cpu",
+    "packages": {
+      "torch": "2.15.0",
+      "torch-geometric": "2.8.1",
+      "numpy": "2.5.4",
+      "pandas": "3.1.1",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.9.1",
+      "pyarrow": "26.0.1"
+    }
+  },
+  "smoke_cases": [
+    {
+      "source_id": "anonnet:n4785",
+      "target_id": "anonnet:n6126",
+      "expected_score": 0.44214982,
+      "source_dataset": "anonnet",
+      "absolute_tolerance": 2e-06
+    },
+    {
+      "source_id": "icsplc:20590",
+      "target_id": "icsplc:20597",
+      "expected_score": 0.08487526,
+      "source_dataset": "ic_splc",
+      "absolute_tolerance": 2e-06
+    },
+    {
+      "source_id": "sampoq:name:azure_name_c5a346fa",
+      "target_id": "sampoq:ticker:HSTM",
+      "expected_score": 0.2747595,
+      "source_dataset": "sampoq",
+      "absolute_tolerance": 2e-06
+    }
+  ],
+  "distribution": {
+    "automatic_redistribution_allowed": false,
+    "reason": "Combined graph includes AnonNet with unverified redistribution rights. Do not upload this bundle or assume checkpoint rights from local availability.",
+    "license_reference": "datasets/metadata/source_licenses.md",
+    "acquisition_reference": "ml/artifacts/README.md",
+    "not_in_git": [
+      "ml/experiments/graphsage_link_prediction/checkpoint.pt",
+      "datasets/training/node_embeddings.parquet"
+    ]
+  },
+  "warnings": [
+    "Hashes detect changes relative to a trusted manifest; they do not authenticate its author.",
+    "Scores are experimental, uncalibrated, and symmetric; no risk or delay model is provided.",
+    "Existing checkpoint has not been retrained or selected as the best ranking model."
+  ]
+}

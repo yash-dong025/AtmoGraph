@@ -1,4 +1,6 @@
-artifacts/
+artifacts/*
+!artifacts/README.md
+!artifacts/inference_manifest.json
 *.pt
 *.pth
 *.ckpt

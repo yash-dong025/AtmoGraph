@@ -9,6 +9,7 @@ company-level labels and a dedicated model exist.
 from __future__ import annotations
 
 import math
+import pickle
 from numbers import Real
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -41,6 +42,10 @@ class RiskPredictionUnsupportedError(NotImplementedError):
 
 class InvalidModelOutputError(ValueError):
     """Raised when model outputs cannot safely produce link scores."""
+
+
+class CheckpointLoadingError(ValueError):
+    """Restricted checkpoint loading failed; unsafe pickle is never attempted."""
 
 
 def validate_entity_id(node_id: str, field_name: str = "node_id") -> str:
@@ -133,7 +138,14 @@ def load_link_checkpoint(checkpoint_path: str | Path) -> dict[str, Any]:
     path = ensure_checkpoint_available(checkpoint_path)
     import torch
 
-    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    # Existing artifacts contain tensors and primitive metadata only. Never
+    # fall back to unrestricted pickle for an incompatible checkpoint.
+    try:
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    except (OSError, RuntimeError, ValueError, EOFError, pickle.UnpicklingError) as exc:
+        raise CheckpointLoadingError(
+            "Link-prediction checkpoint could not be loaded with restricted tensor loading. No score was generated."
+        ) from exc
     if not isinstance(checkpoint, dict):
         raise ValueError("Link-prediction checkpoint must be a dictionary")
     required = {"model_state_dict", "feature_names", "model_config"}
