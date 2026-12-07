@@ -104,3 +104,6 @@ logs/
 
 # Local personal documents and assignment briefs
 *.pdf
+
+# Browser automation scratch (snapshots and traces)
+.playwright-mcp/

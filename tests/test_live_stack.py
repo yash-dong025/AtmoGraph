@@ -85,8 +85,7 @@ def test_live_rss_article_through_real_nlp_and_neo4j():
         # Prefer an article with a company present in the local graph view.
         names = [n["name"].casefold() for n in client.get("/api/v1/graph").json()["nodes"]]
         article = next((a for a in rss if any(name in (a["title"] + ' ' + a["description"]).casefold() for name in names if len(name) > 3)), rss[0])
-        payload = {key: article.get(key) for key in ["title", "description", "source", "source_type", "url", "published_at"]}
-        response = client.post("/api/v1/news/analyze", json=payload)
+        response = client.post(f"/api/v1/news/analyze/{article['article_id']}")
         assert response.status_code == 200, response.text
         result = response.json()
         assert result["article"]["source_type"] == "rss"

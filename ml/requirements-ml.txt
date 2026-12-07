@@ -8,3 +8,6 @@ pandas>=2.0
 numpy>=1.24
 scikit-learn>=1.5
 pyarrow>=14.0
+
+# Patched transitive PyTorch lock dependency; preserve the existing model stack.
+filelock>=4.3.0,<5.0

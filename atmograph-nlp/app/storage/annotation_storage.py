@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Sequence
@@ -19,6 +18,7 @@ from typing import Any, Sequence
 from pydantic import ValidationError
 
 from app.schemas.nlp import ArticleAnnotation
+from app.storage.file_lock import PathFileLock
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -61,8 +61,8 @@ class JsonEntityAnnotationStorage(EntityAnnotationStorage):
     """
 
     def __init__(self, path: Path | str) -> None:
-        self._path = Path(path)
-        self._lock = threading.RLock()
+        self._path = Path(path).resolve()
+        self._lock = PathFileLock(self._path, error_type=AnnotationStorageError)
 
     @property
     def path(self) -> Path:

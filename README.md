@@ -10,7 +10,7 @@
 
 Open **http://localhost:3000**. This starts the existing NLP, backend, React dashboard, and an isolated local Neo4j database. The dashboard displays 160 named research entities, real relationships, RSS/manual article analysis, unverified news signals, downstream paths, and real experimental link inference. No Docker account or teammate credential is required locally. Java 21, Python 3.12+, installed project dependencies, datasets, and the existing checkpoint are required.
 
-See [local demo setup and limitations](docs/integration/local_demo.md) for first-time setup, ports, artifact requirements, verification, and shutdown. The existing risk/delay storage APIs remain separate; no validated risk or delay model is claimed.
+See [final validation evidence](docs/integration/project_completion_validation.md) and [local demo setup and limitations](docs/integration/local_demo.md) for first-time setup, ports, artifact requirements, verification, and shutdown. The existing risk/delay storage APIs remain separate; no validated risk or delay model is claimed.
 
 ---
 
@@ -29,7 +29,7 @@ See [local demo setup and limitations](docs/integration/local_demo.md) for first
   |  - Article and annotation storage with provenance                             |
   +-------------------------------------------------------------------------+
                                        |
-                                       v  HTTP /api/nlp/analyze (backend calls NLP)
+                                       v  HTTP /api/nlp/analyze[/{article_id}] (backend calls NLP)
   +-------------------------------------------------------------------------+
   |              Backend REST API (Aiman - FastAPI & Neo4j)                 |
   |  - REST endpoints for graph exploration, disruptions & predictions       |
@@ -110,80 +110,64 @@ AtmoGraph/
 ## 4. Setup & Quick Start
 
 ### 4.1 Prerequisites
-- Python 3.10+ (Python 3.11 recommended)
-- Node.js 18+ (for frontend)
-- Neo4j Desktop or Neo4j Community Server 5.x+ (Bolt port 7687)
 
-### 4.2 Environment Configuration
-Copy the sample environment file to `.env`:
-```bash
-cp .env.example .env
-```
-Ensure your Neo4j credentials (`NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`) are correctly set in `.env` or `backend/.env`.
+- macOS or Linux with POSIX file locking. Native Windows storage is not supported by the current JSON locks; WSL/Linux may be used after independent platform verification.
+- Python 3.12+; Python 3.13 is the tested environment.
+- Java 21 for the isolated Neo4j instance.
+- Node.js 20.19+ in the 20.x line, 22.13+ in the 22.x line, or 24+. Validation used Node 26.7.0.
+- The existing trusted GraphSAGE checkpoint and required graph context. See [artifact acquisition and licenses](ml/artifacts/README.md). Missing artifacts are not fabricated or retrained.
 
-### 4.3 Virtual Environment Setup
+### 4.2 Install and validate prerequisites
+
+From the repository root:
+
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate  # On Windows PowerShell: .\.venv\Scripts\Activate.ps1
-
-# Install backend dependencies
-pip install -r backend/requirements.txt
-
-# Install NLP dependencies
-pip install -r atmograph-nlp/requirements.txt
-
-# Install ML dependencies
-pip install -r ml/requirements-ml.txt -r ml/requirements-test.txt
+.venv/bin/python -m pip install -r backend/requirements.txt -r ml/requirements-test.txt -r atmograph-nlp/requirements.txt -r ml/requirements-inference-tested.txt
+.venv/bin/python -m spacy download en_core_web_sm
+npm --prefix frontend ci
+.venv/bin/python scripts/run_local.py --check
 ```
 
-### 4.4 Running Backend & Database
-From the repository root:
+The preflight checks the installed runtime and trusted inference artifacts without starting services or provisioning a database. A clean checkout may need the original permitted checkpoint/data supplied locally; source availability is not redistribution permission.
+
+### 4.3 Start the integrated workspace
+
 ```bash
-# Initialize schema and seed sample supply-chain graph
-python -m backend.scripts.init_db
-python -m backend.scripts.seed_graph
-
-# Start FastAPI server
-python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --reload
+.venv/bin/python scripts/run_local.py
 ```
-Interactive API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-### 4.5 Running NLP Pipeline
+Open [http://localhost:3000](http://localhost:3000). Backend docs: [http://127.0.0.1:8010/docs](http://127.0.0.1:8010/docs). Leave the launcher running; Ctrl+C stops only its own processes. Occupied ports cause a clear error rather than killing other services. Generated local credentials and database files remain in ignored `.runtime/`.
+
+The isolated launcher needs no `.env` credentials or external Neo4j account. Manual developer startup against an existing database is a separate path; see [the detailed setup guide](docs/setup/local_setup.md). The old 17-node sample seed uses demo IDs and is not the named research view used by ML inference.
+
+### 4.4 Optional ML research dashboard
+
 ```bash
-# Run NLP news ingestion & entity extraction
-python -m atmograph_nlp.app.main
+.venv/bin/python ml/reports/serve_dashboard.py
 ```
 
-### 4.6 Running ML Link Prediction & Research Dashboard
-```bash
-# Launch research dashboard and experiment catalog
-python ml/reports/serve_dashboard.py
-
-# Score one directed ML node pair from the backend adapter (checkpoint required)
-curl -X POST http://127.0.0.1:8000/api/v1/link-predictions \
-  -H 'Content-Type: application/json' \
-  -d '{"source_id":"anonnet:n0","target_id":"anonnet:n1"}'
-```
+The research dashboard is separate from the integrated React workspace. It does not start the backend or train a model.
 
 ---
 
 ## 5. Testing the Project
 
-Run tests across each individual module or across the unified project:
+```bash
+# All isolated Python modules plus frontend tests, lint and build
+.venv/bin/python scripts/run_all_tests.py
+
+# Also run real HTTP/Neo4j/checkpoint tests and npm audit; start the stack first
+.venv/bin/python scripts/run_all_tests.py --live --audit
+```
+
+Backend and NLP both use an `app` package and must run in separate test processes. Root `pytest` covers backend, ML and root integration tests; it does not include the standalone NLP suite or frontend checks. For NLP alone:
 
 ```bash
-# Backend tests (isolated, no running Neo4j required)
-PYTHONPATH=backend:backend/app:. pytest backend/tests
-
-# NLP tests (isolated, with mock HTTP fixtures)
-PYTHONPATH=atmograph-nlp:. pytest atmograph-nlp/tests
-
-# ML tests (synthetic fixtures, fast)
-pytest ml/tests
-
-# Run all tests
-pytest
+PYTHONPATH=atmograph-nlp .venv/bin/python -m pytest -c atmograph-nlp/pytest.ini atmograph-nlp/tests
 ```
+
+Mocked boundary tests prove error handling; live opt-in tests exercise actual spaCy, Neo4j, public RSS records and the preserved GraphSAGE checkpoint. Neither substitutes for browser UI validation. Validation reports record exact results and remaining limits under [docs/integration](docs/integration/).
 
 ---
 

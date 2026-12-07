@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
 
 from app.nlp.model_loader import NlpModelError
 from app.nlp.patterns import PatternConfigError
@@ -13,7 +13,7 @@ from app.nlp.service import (
     get_nlp_service,
 )
 from app.schemas.ingestion import ErrorResponse
-from app.schemas.article import Article
+from app.schemas.submission import InvalidArticleIdentifier, SubmittedArticle
 from app.schemas.nlp import (
     ArticleAnnotation,
     BatchExtractRequest,
@@ -22,15 +22,43 @@ from app.schemas.nlp import (
     NlpStatsResponse,
 )
 from app.storage.annotation_storage import AnnotationStorageError
-from app.storage.json_storage import StorageError
+from app.storage.json_storage import ArticleIdentityConflict, StorageError
 
 router = APIRouter(prefix="/nlp", tags=["nlp"])
 
 
 @router.post("/analyze", summary="Store and extract entities from submitted article text")
-def analyze_article(article: Article, service: NlpService = Depends(get_nlp_service)):
+def analyze_article(article: SubmittedArticle, service: NlpService = Depends(get_nlp_service)):
     try:
         return service.analyze_submitted_article(article)
+    except ArticleIdentityConflict as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    except InvalidArticleIdentifier as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    except (StorageError, AnnotationStorageError) as exc:
+        raise HTTPException(500, detail=str(exc)) from exc
+    except (NlpModelError, PatternConfigError) as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+
+
+@router.post("/analyze/{article_id}", summary="Extract entities from one canonical stored article")
+async def analyze_stored_article(
+    article_id: str,
+    request: Request,
+    service: NlpService = Depends(get_nlp_service),
+):
+    if await request.body():
+        raise HTTPException(422, detail="Stored-article analysis does not accept a request body or metadata overrides.")
+    try:
+        from starlette.concurrency import run_in_threadpool
+
+        return await run_in_threadpool(service.analyze_stored_article, article_id)
+    except ArticleNotFoundError as exc:
+        raise HTTPException(404, detail=str(exc)) from exc
+    except ArticleIdentityConflict as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    except InvalidArticleIdentifier as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
     except (StorageError, AnnotationStorageError) as exc:
         raise HTTPException(500, detail=str(exc)) from exc
     except (NlpModelError, PatternConfigError) as exc:

@@ -27,6 +27,9 @@ export const apiService = {
   getSignals: async (): Promise<NewsSignal[]> => (await client.get('/api/v1/news/signals')).data,
   ingestNews: async (): Promise<{total_saved: number; feeds_successful: number; feeds_failed: number; status: string}> => (await client.post('/api/v1/news/ingest')).data,
   analyzeNews: async (article: NewsArticle): Promise<NewsAnalysis> => {
+    if (article.article_id) {
+      return (await client.post(`/api/v1/news/analyze/${encodeURIComponent(article.article_id)}`)).data;
+    }
     const {title, description, source, url, source_type, published_at} = article;
     return (await client.post('/api/v1/news/analyze', {title, description, source, url, source_type, published_at})).data;
   },

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +19,7 @@ from pydantic import ValidationError
 
 from app.ingestion.deduplication import DeduplicationIndex
 from app.schemas.article import Article
+from app.storage.file_lock import PathFileLock
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -27,6 +27,10 @@ logger = get_logger(__name__)
 
 class StorageError(RuntimeError):
     """Raised when the article store cannot be read or written safely."""
+
+
+class ArticleIdentityConflict(StorageError):
+    """A submitted key collides with different or ambiguous persisted identity."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +57,10 @@ class ArticleStorage(ABC):
     def count(self) -> int:
         """Return the number of valid stored articles."""
 
+    def resolve_or_add(self, article: Article) -> Article:
+        """Return the canonical persisted article or store a collision-free one."""
+        raise StorageError("This article storage backend does not support canonical submission resolution.")
+
 
 class JsonArticleStorage(ArticleStorage):
     """Thread-safe, atomic JSON-file implementation of :class:`ArticleStorage`.
@@ -64,8 +72,8 @@ class JsonArticleStorage(ArticleStorage):
     """
 
     def __init__(self, path: Path | str) -> None:
-        self._path = Path(path)
-        self._lock = threading.RLock()
+        self._path = Path(path).resolve()
+        self._lock = PathFileLock(self._path, error_type=StorageError)
 
     @property
     def path(self) -> Path:
@@ -122,6 +130,46 @@ class JsonArticleStorage(ArticleStorage):
 
     def count(self) -> int:
         return len(self.load())
+
+    def resolve_or_add(self, article: Article) -> Article:
+        """Atomically resolve submitted identity without changing ingestion rules.
+
+        Equal content and origin reuse the persisted record, including its ID,
+        source, URL, publication date and ingestion timestamp. Collisions with
+        changed content, another origin, or several existing records fail before
+        any annotation is produced. Batch RSS ingestion keeps ``add_articles``
+        and its original skip-on-duplicate behavior.
+        """
+        with self._lock:
+            raw_records = self._read_raw()
+            existing = self._valid_articles(raw_records)
+            matches = [
+                stored for stored in existing
+                if stored.article_id == article.article_id
+                or stored.content_hash == article.content_hash
+                or (bool(article.url) and stored.url == article.url)
+            ]
+            if len(matches) > 1:
+                raise ArticleIdentityConflict(
+                    "Submitted article keys match multiple stored records. "
+                    "Canonical identity is ambiguous; no annotation was created."
+                )
+            if matches:
+                canonical = matches[0]
+                if canonical.source_type != article.source_type:
+                    raise ArticleIdentityConflict(
+                        "Submitted article conflicts with an existing article from another origin. "
+                        "Stored provenance was preserved; no annotation was created."
+                    )
+                if canonical.content_hash != article.content_hash:
+                    raise ArticleIdentityConflict(
+                        "Submitted article ID or URL belongs to different stored content. "
+                        "Stored article was preserved; no annotation was created."
+                    )
+                return canonical
+            raw_records.append(article.model_dump(mode="json"))
+            self._write_raw(raw_records)
+            return article
 
     # -- internals ---------------------------------------------------------
     def _valid_articles(self, raw_records: Sequence[Any]) -> list[Article]:
@@ -207,6 +255,7 @@ class JsonArticleStorage(ArticleStorage):
 
 __all__ = [
     "ArticleStorage",
+    "ArticleIdentityConflict",
     "JsonArticleStorage",
     "StorageError",
     "StorageWriteResult",

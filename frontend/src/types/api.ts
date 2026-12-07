@@ -138,6 +138,10 @@ export interface NewsSignal {
 }
 
 export interface NewsAnalysis {
+  article_id: string;
+  nlp_status: 'stored';
+  graph_status: 'committed';
+  analysis_revision: string;
   article: NewsArticle;
   annotation: {
     model_name: string;

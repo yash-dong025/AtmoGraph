@@ -4,7 +4,7 @@ This handoff describes the **existing** GraphSAGE compatibility reference used b
 
 ## Obtain the existing artifacts
 
-A fresh checkout does not include checkpoint weights or the Parquet embeddings. Obtain the exact trusted local experiment artifact from the project owner and dataset files through their original permitted acquisition process. Do not substitute a new checkpoint, invent an anonymous-to-company mapping, or retrain merely to make setup work.
+Checkpoint weights are excluded from Git. Some graph context, including `datasets/training/node_embeddings.parquet`, is already tracked in the current repository; the historical manifest `not_in_git` list is not a statement of current Git tracking. Verify every required file rather than assuming its presence or absence. Obtain missing trusted experiment artifacts from the project owner and missing dataset files through their original permitted acquisition process. Do not substitute a new checkpoint, invent an anonymous-to-company mapping, or retrain merely to make setup work.
 
 Required artifact paths, byte sizes, and SHA-256 hashes are recorded in [`inference_manifest.json`](inference_manifest.json). It lists:
 

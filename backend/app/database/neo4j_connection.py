@@ -29,6 +29,15 @@ class Neo4jConnection:
         )
         return [record.data() for record in records]
 
+    def write_transaction(self, callback):
+        """Execute a complete graph operation atomically, with managed retries.
+
+        The callback must contain database-only idempotent work: it may run
+        again following a retryable transaction failure.
+        """
+        with self.connect().session(database=get_settings().NEO4J_DATABASE) as session:
+            return session.execute_write(callback)
+
     def close(self):
         if self.driver is not None:
             self.driver.close()

@@ -26,8 +26,8 @@ flowchart TD
 
 ## Runtime ownership
 
-- **NLP (`atmograph-nlp/`, Vidhi):** Existing RSS ingestion, article schema, JSON stores, spaCy extraction, and domain rules. `POST /api/nlp/analyze` reuses this service for submitted articles. `nlp/` remains a facade.
-- **Backend (`backend/`, Aiman):** Existing graph CRUD and traversal, exact/fuzzy-review matching, HTTP bridge to NLP, unverified keyword evidence, article/signal persistence, and the ML inference adapter. Original disruption/risk storage remains separate.
+- **NLP (`atmograph-nlp/`, Vidhi):** Existing RSS ingestion, article schema, JSON stores, spaCy extraction, and domain rules. `POST /api/nlp/analyze` reuses this service for manual/mock submissions. Bodyless `/api/nlp/analyze/{article_id}` reads canonical stored RSS or submitted articles. JSON stores coordinate local workers with shared path and POSIX locks. `nlp/` remains a facade.
+- **Backend (`backend/`, Aiman):** Existing graph CRUD and traversal, exact/fuzzy-review matching, HTTP bridge to NLP, unverified keyword evidence, atomic article/signal/mention persistence with explicit partial-save retries, and the ML inference adapter. Original disruption/risk storage remains separate.
 - **ML (`ml/`, Yash):** Existing preprocessing, original graph context, checkpoint compatibility checks, real link scoring, and research evaluation. No model was trained for integration.
 - **Frontend (`frontend/`, Supraja):** Existing React application extended with a D3 graph, company selection, downstream paths, RSS/article controls, matching results, stored news signals, and real link inference. No competing application was created.
 

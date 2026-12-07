@@ -22,6 +22,7 @@ from app.nlp.model_loader import (
 from app.nlp.patterns import build_patterns
 from app.nlp.taxonomy import ENTITY_TYPES
 from app.schemas.article import Article
+from app.schemas.submission import InvalidArticleIdentifier, validate_article_identifier
 from app.schemas.nlp import (
     ArticleAnnotation,
     BatchArticleResult,
@@ -36,7 +37,7 @@ from app.storage.annotation_storage import (
     EntityAnnotationStorage,
     JsonEntityAnnotationStorage,
 )
-from app.storage.json_storage import ArticleStorage, JsonArticleStorage
+from app.storage.json_storage import ArticleIdentityConflict, ArticleStorage, JsonArticleStorage
 from app.utils.helpers import utc_now
 from app.utils.logger import get_logger
 
@@ -84,10 +85,46 @@ class NlpService:
 
     # -- extraction --------------------------------------------------------
     def analyze_submitted_article(self, article: Article) -> dict:
-        """Use the existing article store and extractor for submitted text."""
-        self._article_storage.add_articles([article])
-        annotation, _ = self._extract_article_object(article, overwrite=True)
-        return {"article": article.model_dump(mode="json"), "annotation": annotation.model_dump(mode="json")}
+        """Resolve identity before using the existing extractor/annotation store.
+
+        The canonical article is durable before extraction starts. Extraction
+        failure can leave an unannotated article; retry resolves that same ID.
+        The two stores do not form an ACID transaction.
+        """
+        if article.source_type not in {"manual", "mock"}:
+            raise ArticleIdentityConflict(
+                "Raw submissions cannot claim RSS origin. Analyze the stored RSS article by ID."
+            )
+        validate_article_identifier(article.article_id)
+        canonical = self._article_storage.resolve_or_add(article)
+        self._validate_canonical_identifier(canonical)
+        annotation, _ = self._extract_article_object(canonical, overwrite=True)
+        return {"article": canonical.model_dump(mode="json"), "annotation": annotation.model_dump(mode="json")}
+
+    def analyze_stored_article(self, article_id: str) -> dict:
+        """Analyze the exact persisted article without accepting metadata overrides."""
+        validate_article_identifier(article_id)
+        matches = [article for article in self._article_storage.load() if article.article_id == article_id]
+        if not matches:
+            raise ArticleNotFoundError(article_id)
+        if len(matches) != 1:
+            raise ArticleIdentityConflict(
+                "Stored article ID is ambiguous. No annotation was created."
+            )
+        canonical = matches[0]
+        self._validate_canonical_identifier(canonical)
+        annotation, _ = self._extract_article_object(canonical, overwrite=True)
+        return {"article": canonical.model_dump(mode="json"), "annotation": annotation.model_dump(mode="json")}
+
+    @staticmethod
+    def _validate_canonical_identifier(article: Article) -> None:
+        try:
+            validate_article_identifier(article.article_id)
+        except InvalidArticleIdentifier as exc:
+            raise ArticleIdentityConflict(
+                "Stored canonical article ID cannot be addressed safely. "
+                "Stored data was preserved; no annotation was created."
+            ) from exc
 
     def extract_article(self, article_id: str, *, overwrite: bool = True) -> ArticleAnnotation:
         """Extract and persist annotations for one stored article."""

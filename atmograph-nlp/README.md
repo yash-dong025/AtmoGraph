@@ -9,7 +9,9 @@ This service ingests news and extracts structured entity mentions with provenanc
 
 ## Local integration update
 
-`POST /api/nlp/analyze` now accepts the existing `Article` schema, saves the article, and runs the existing extractor and annotation store. `source_type` supports `manual` alongside `rss` and `mock`; manually submitted text is never labeled as fetched RSS by default. Manual submissions are included in article statistics.
+`POST /api/nlp/analyze` accepts submitted article text with `source_type` `manual` (default) or `mock`, resolves canonical identity before extraction, and runs the existing extractor and annotation store. Raw submissions cannot claim RSS provenance. Bodyless `POST /api/nlp/analyze/{article_id}` analyzes an existing stored article, including RSS records created by the ingestor. Editing a stored article is a new manual submission; changed content reusing an existing ID/URL or crossing origins returns `409`. Manual submissions are included in article statistics.
+
+Article and annotation JSON writes use shared path locks and POSIX file locks for local macOS/Linux workers. Duplicate submissions return the persisted canonical record, preserving ID and provenance. See [identity and consistency rules](../docs/integration/news_consistency.md) for errors, graph transactions, and partial-save retries.
 
 The backend calls this endpoint over HTTP, matches exact unique graph names/explicit aliases, and stores unverified keyword signals and provenance in Neo4j. No second NER pipeline was created. This bridge is documented in [the local demo guide](../docs/integration/local_demo.md). Validated severity/risk classification remains unsupported. The original phase table below describes the standalone NLP deliverable; backend graph integration is now available through the bridge.
 
@@ -28,7 +30,7 @@ The backend calls this endpoint over HTTP, matches exact unique graph names/expl
 | 9 | GNN payload adapter | Pending |
 | 10 | Full test suite & documentation | Pending |
 
-Phase 3 is implemented and covered by **108 passing pytest tests** (65 from
+The original Phase 3 deliverable was covered by **108 passing pytest tests** (65 from
 Phases 1-2 plus 43 new Phase 3 tests). Tests use mocked RSS responses and the
 locally installed `en_core_web_sm` model; they never require live internet access
 or a model download. Validated disruption/severity/risk classification remains future work. Exact graph matching and Neo4j persistence are now handled by the backend bridge; they are not duplicated inside the NLP service.
@@ -85,8 +87,7 @@ Ingestion  ->  Validation + normalization  ->  Duplicate detection
 
 **Boundaries**
 
-- This module generates **event-level** risk only. Multi-hop impact and GNN
-  predictions belong to Member 3.
+- This module extracts mentions and provenance. It does not generate validated event-level or company risk. Multi-hop graph analysis and GNN inference belong to Member 3.
 - Graph writes go through Member 1's API. Direct Neo4j access is optional and
   disabled by default.
 - Entities are only reported when supported by the article text; missing values
@@ -137,7 +138,7 @@ atmograph-nlp/
 │   ├── articles.json               # Created automatically at runtime
 │   └── entity_annotations.json     # Created automatically at runtime
 ├── scripts/verify_env.py           # environment smoke check
-├── tests/                          # pytest suite (108 tests)
+├── tests/                          # isolated pytest suite
 ├── .env.example
 ├── pytest.ini
 ├── requirements.txt
@@ -152,87 +153,54 @@ are excluded from Git.
 
 ## 4. Prerequisites
 
-- **64-bit Python 3.10 - 3.13.** spaCy has no 32-bit Windows wheels.
-- PowerShell 5.1 or newer.
-- Internet access for the first dependency/model download and for live RSS.
-- The spaCy model `en_core_web_sm` must already be installed in the project
-  virtual environment. The service never downloads a model at request time.
+- macOS/Linux with POSIX file locking. Native Windows article/annotation storage is not currently supported; HTTP clients may run on other platforms.
+- 64-bit Python 3.12+ for the integrated stack; Python 3.13 is tested.
+- Internet for dependency/model installation and live RSS retrieval.
+- The existing `en_core_web_sm` model installed locally. Requests never download a model.
 
-> The project virtual environment is already configured. Activation is not
-> required; call `.\.venv\Scripts\python.exe` directly.
+Use the repository-root virtual environment. The full integrated setup, compatible Node versions and Java 21 requirements are documented in [the setup guide](../docs/setup/local_setup.md).
 
----
+## 5. Setup and start
 
-## 5. Setup (Windows PowerShell)
+Run these commands from the repository root, not from inside `atmograph-nlp/`:
 
-```powershell
-cd <path-to-project>\atmograph-nlp
-
-# 1. Dependencies (already installed in the existing .venv)
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# 2. Local configuration (never commit .env)
-Copy-Item .env.example .env
-
-# 3. Verify the environment
-.\.venv\Scripts\python.exe scripts\verify_env.py
-
-# 4. Run the API on port 8010
-.\.venv\Scripts\python.exe run.py --port 8010 --reload
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt -r ml/requirements-test.txt -r atmograph-nlp/requirements.txt -r ml/requirements-inference-tested.txt
+.venv/bin/python -m spacy download en_core_web_sm
 ```
 
-Optional activation instead of the `.\.venv\Scripts\python.exe` prefix:
+Prefer the integrated launcher when using React/Neo4j/ML:
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
+```bash
+.venv/bin/python scripts/run_local.py --check
+.venv/bin/python scripts/run_local.py
 ```
 
-### spaCy model (required for Phase 3)
+For the standalone NLP service only:
 
-The model is already installed in the project virtual environment. If it is
-missing on another machine, install it once:
-
-```powershell
-.\.venv\Scripts\python.exe -m spacy download en_core_web_sm
+```bash
+.venv/bin/python -m uvicorn app.main:app --app-dir atmograph-nlp --host 127.0.0.1 --port 8011
 ```
 
-The API loads the model lazily on the first extraction request. If the package is
-missing, `/api/nlp/health` reports `degraded`, and extraction endpoints return
-`503` with a clear installation message.
-
----
+Standalone configuration can be supplied through `atmograph-nlp/.env` using its example. Do not commit local configuration or credentials. The integrated launcher uses isolated `.runtime/nlp/` stores and needs no copied environment file.
 
 ## 6. Verify the running service
 
-| Resource | URL |
-|----------|-----|
-| Swagger UI | <http://127.0.0.1:8010/docs> |
-| ReDoc | <http://127.0.0.1:8010/redoc> |
-| Health check | <http://127.0.0.1:8010/api/health> |
-| NLP health | <http://127.0.0.1:8010/api/nlp/health> |
-| NLP statistics | <http://127.0.0.1:8010/api/nlp/stats> |
-| OpenAPI JSON | <http://127.0.0.1:8010/openapi.json> |
+| Endpoint | URL |
+|---|---|
+| Swagger UI | <http://127.0.0.1:8011/docs> |
+| ReDoc | <http://127.0.0.1:8011/redoc> |
+| Health | <http://127.0.0.1:8011/api/health> |
+| NLP health | <http://127.0.0.1:8011/api/nlp/health> |
+| NLP statistics | <http://127.0.0.1:8011/api/nlp/stats> |
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8010/api/health | ConvertTo-Json -Depth 5
-Invoke-RestMethod http://127.0.0.1:8010/api/nlp/health | ConvertTo-Json -Depth 5
+```bash
+curl http://127.0.0.1:8011/api/nlp/health
+PYTHONPATH=atmograph-nlp .venv/bin/python -m pytest -c atmograph-nlp/pytest.ini atmograph-nlp/tests
 ```
 
-The Phase 1 health response is unchanged. It reports dependency availability and
-feature flags. The Phase 3 NLP health endpoint additionally reports whether the
-spaCy model is installed/loaded, the configured rule-pattern count, and whether
-the annotation store is readable.
-
-### Tests
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest
-```
-
-Current result: **108 passed**. Tests use mocked RSS responses and never require
-live internet access. If the pytest cache directory is locked on Windows, add
-`-p no:cacheprovider`.
+NLP and backend use separate `app` packages. Keep their servers and test suites in separate processes. Boundary RSS tests use mocked transport; opt-in full-stack tests separately verify real module execution. The PowerShell examples below are HTTP-client examples, not a claim of native Windows storage support.
 
 ---
 
@@ -273,7 +241,7 @@ replaces the previous annotation. Use `?overwrite=false` to return an existing
 annotation unchanged.
 
 ```powershell
-Invoke-RestMethod -Method Post http://127.0.0.1:8010/api/nlp/extract/mock-001 |
+Invoke-RestMethod -Method Post http://127.0.0.1:8011/api/nlp/extract/mock-001 |
     ConvertTo-Json -Depth 8
 ```
 
@@ -323,13 +291,13 @@ pagination. The request size is capped by `ATMOGRAPH_MAX_BATCH_SIZE` (default
 
 ```powershell
 $body = @{ limit = 3; offset = 0; overwrite = $true } | ConvertTo-Json
-Invoke-RestMethod -Method Post http://127.0.0.1:8010/api/nlp/extract/batch `
+Invoke-RestMethod -Method Post http://127.0.0.1:8011/api/nlp/extract/batch `
     -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 6
 ```
 
 ```powershell
 $body = @{ article_ids = @("mock-001", "mock-002") } | ConvertTo-Json
-Invoke-RestMethod -Method Post http://127.0.0.1:8010/api/nlp/extract/batch `
+Invoke-RestMethod -Method Post http://127.0.0.1:8011/api/nlp/extract/batch `
     -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 6
 ```
 
@@ -360,7 +328,7 @@ Returns the stored annotation. Returns `404` when the article itself does not
 exist or when it has not been extracted yet.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8010/api/nlp/entities/mock-001 |
+Invoke-RestMethod http://127.0.0.1:8011/api/nlp/entities/mock-001 |
     ConvertTo-Json -Depth 8
 ```
 
@@ -506,7 +474,7 @@ Copy `.env.example` to `.env`. Every variable uses the `ATMOGRAPH_` prefix.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `ATMOGRAPH_ENVIRONMENT` | `development` | `development`, `testing`, `production` |
-| `ATMOGRAPH_PORT` | `8000` | API port (use `--port 8010` to override) |
+| `ATMOGRAPH_PORT` | `8000` | API port (use `--port 8011` to override) |
 | `ATMOGRAPH_LOG_LEVEL` | `INFO` | Console/file log level |
 | `ATMOGRAPH_MOCK_NEWS_PATH` | `data/mock_news.json` | Mock article dataset |
 | `ATMOGRAPH_ARTICLES_STORE_PATH` | `data/articles.json` | Local normalized article store |
@@ -690,14 +658,13 @@ serialized so concurrent API requests do not share an unsafe pipeline state.
 
 | Symptom | Fix |
 |---------|-----|
-| `No module named spacy` | Install dependencies with `.\.venv\Scripts\python.exe` |
-| spaCy install fails / no `thinc` wheel | Use 64-bit Python 3.10-3.13 |
-| `Activate.ps1 cannot be loaded` | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` or call the interpreter directly |
+| `No module named spacy` | Install dependencies with the repository `.venv/bin/python` interpreter |
+| spaCy install fails / no `thinc` wheel | Use 64-bit Python 3.12–3.13 (tested) |
 | `503` on `/api/nlp/extract/...` | Install `en_core_web_sm` or fix `ATMOGRAPH_NLP_PATTERNS_PATH` |
 | `/api/nlp/entities/...` returns `404` | Run `POST /api/nlp/extract/{article_id}` first |
 | NLP health is `degraded` | Check `model_available`, `annotation_store_readable` and `pattern_count` in `/api/nlp/health` |
 | Health shows `degraded` (Phase 1) | Check the `components` array for the missing required package |
-| Port already in use | `run.py --port 8010` or stop the other process |
+| Port already in use | Use an unused local port or stop only your own service |
 | RSS feed timeout / 404 | Expected for unavailable public feeds; the run continues and reports `feeds_failed` |
 | `500` mentioning invalid JSON | Inspect `data/articles.json` or `data/entity_annotations.json`; the service deliberately refuses to overwrite them |
 | Custom patterns ignored / `503` | Validate the JSON labels and token-pattern shape; see section 8 |

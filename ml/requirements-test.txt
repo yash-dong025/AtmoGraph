@@ -1,2 +1,2 @@
 -r requirements-ml.txt
-pytest>=8,<9
+pytest>=9.0.3,<10

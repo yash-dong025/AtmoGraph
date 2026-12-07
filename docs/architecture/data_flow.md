@@ -20,14 +20,19 @@ sequenceDiagram
     UI->>Backend: GET /api/v1/news
     Backend->>NLP: GET /api/news
     NLP-->>UI: Stored articles through backend
-    UI->>Backend: POST /api/v1/news/analyze with selected or submitted text
-    Backend->>NLP: POST /api/nlp/analyze
+    alt Selected stored article
+        UI->>Backend: POST /api/v1/news/analyze/{article_id} without body
+        Backend->>NLP: POST /api/nlp/analyze/{article_id} without body
+    else New manual or mock text
+        UI->>Backend: POST /api/v1/news/analyze
+        Backend->>NLP: POST /api/nlp/analyze
+    end
     NLP->>NLP: Existing spaCy and domain rules; persist annotations
     NLP-->>Backend: Article and entity annotations with provenance
     Backend->>DB: Read known entity IDs, names, and explicit aliases
     Backend->>Backend: Unique exact matching; fuzzy suggestions require review
     Backend->>Backend: Detect unverified keyword evidence
-    Backend->>DB: Merge NewsArticle, NewsSignal, and MENTIONS relationships
+    Backend->>DB: One managed transaction reconciles article, signals, and mentions
     Backend-->>UI: Extraction, matching, signals and warnings
     UI->>Backend: GET /api/v1/graph/downstream/{entity_id}
     Backend->>DB: Directed shortest-path reachability up to requested hop limit
@@ -60,4 +65,6 @@ sequenceDiagram
 
 The default checkpoint selects 136 ordered features from the existing feature pipeline. This flow does not retrain the model. The dot-product decoder is symmetric and cannot distinguish pair direction. Scores are not stored as risk/delay predictions. `/api/v1/predictions` and `/api/v1/disruptions` remain separate caller-supplied storage APIs.
 
-Errors are explicit: invalid request `422`, unknown ML node `404`, malformed upstream/model output `502`, and unavailable inference/NLP/Neo4j `503`. No error returns a fake score.
+Errors are explicit: invalid request `422`, unknown stored article or ML node `404`, identity conflict `409`, malformed upstream/model output `502`, and unavailable inference/NLP/Neo4j `503`. No error returns a fake score.
+
+Canonical article identity is resolved before extraction. Graph failures report confirmed NLP persistence and a stored-ID retry endpoint; NLP and Neo4j do not share a distributed transaction. See [identity, provenance, and consistency](../integration/news_consistency.md).

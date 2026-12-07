@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # AtmoGraph - NLP & News Intelligence Module (Member 2)
-# Python 3.10 - 3.13 (64-bit required)
+# Python 3.12+ for the integrated stack (64-bit required)
 #
 # Install with:
 #   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -15,7 +15,8 @@ python-dotenv>=1.0.1,<2.0.0
 
 # --- NLP / ML --------------------------------------------------------------
 spacy>=3.8.2,<3.9.0
-transformers>=4.46.0,<5.0.0
+# Transformer classification is disabled and unimplemented; the spaCy pipeline
+# does not require Transformers. Review an optional dependency when implemented.
 torch>=2.5.0,<3.0.0
 
 # --- News ingestion --------------------------------------------------------
@@ -31,6 +32,6 @@ tenacity>=9.0.0,<10.0.0
 rapidfuzz>=3.10.1,<4.0.0
 
 # --- Testing ---------------------------------------------------------------
-pytest>=8.3.3,<9.0.0
-pytest-asyncio>=0.24.0,<1.0.0
+pytest>=9.0.3,<10.0.0
+pytest-asyncio>=1.5.0,<2.0.0
 respx>=0.21.1,<1.0.0
