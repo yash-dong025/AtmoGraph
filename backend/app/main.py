@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from neo4j.exceptions import Neo4jError, DriverError
 from app.config import get_settings
 from app.database.neo4j_connection import db
-from app.api.routes import health, graph, explorer, integrations, news
+from app.api.routes import health, graph, explorer, integrations, news, supplier_evidence
 
 
 @asynccontextmanager
@@ -33,6 +33,7 @@ app.include_router(graph.router)
 app.include_router(explorer.router)
 app.include_router(integrations.router)
 app.include_router(news.router)
+app.include_router(supplier_evidence.router)
 
 
 @app.exception_handler(Neo4jError)

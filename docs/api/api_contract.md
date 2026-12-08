@@ -339,3 +339,23 @@ The frontend interacts with the backend over HTTP JSON REST endpoints:
 ## Live RSS defaults
 
 The dashboard automatically fetches real RSS on opening and every five visible minutes. Headline cards are independent of keyword signal detection. Manual/mock records remain stored but are excluded from default news, signals, counts and map highlights. `GET /api/v1/news` accepts `source_type=rss|manual|mock|all`, `order=published_desc|ingested`, `limit` and `offset`; signals accept origin, limit and offset. Publication dates are not fabricated. See [live RSS workflow and error/cache semantics](../integration/live_news.md).
+
+## SEC supplier evidence
+
+The additive `/api/v1/supplier-evidence` API discovers SEC filings and stores explicit review decisions separately from the research graph. It does not generate company-risk probabilities, delays, or ML relationship scores.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /sec/status` | Configuration status only; no SEC contact address is returned. |
+| `GET /sec/companies/{cik}/filings?limit=3` | Identified, bounded SEC submissions discovery; returns actual source fetch time and cache state. |
+| `POST /sec/filings/import` | Strict body: `cik`, `accession`. Primary document URL comes from issuer submissions, never caller text. |
+| `GET /filings`, `GET /filings/{filing_id}` | Stored canonical source metadata and initial passages; full text is not returned. |
+| `POST /filings/{filing_id}/passages/search` | Strict body: literal `term` (2–100 characters), `limit` (1–20). Saves actual source spans without modifying the filing version. |
+| `POST /observations` | Strict body: `filing_id`, `passage_id`, `supplier_name`, `customer_name`, `relationship_status`, `scope`, optional `valid_from`/`valid_to`. New assertions start pending; identical repeats preserve existing review history. Provenance comes from stored source evidence. |
+| `GET /observations`, `GET /observations/{observation_id}` | Assertions with current version and append-only review history. |
+| `POST /observations/{observation_id}/reviews` | `expected_version`, `decision`, `reviewer`, `reviewer_kind`, `reason`; approval also requires distinct existing `supplier_entity_id`, `customer_entity_id` and `identity_notes`. Stale versions return 409. |
+| `GET /relationships`, `GET /graph` | Current approved ongoing disclosures with eligible stated validity dates. A separate evidence view; no research `SUPPLIES_TO` write or model-context update occurs. |
+
+Paths in the table follow `/api/v1/supplier-evidence`. Listing endpoints accept bounded `limit` and nonnegative `offset`. Relationship status is `reported_ongoing`, `announced_planned`, `terminated`, or `unknown`; review decisions are `approved`, `rejected`, or `revoked`. `reviewer_kind` is `human` or `agent`, with caller-asserted local attribution rather than authenticated identity. Unknown contract validity stays explicit. Planned or terminated assertions cannot become ongoing evidence edges merely because they were reviewed.
+
+Invalid request schemas return 422, missing evidence/entities 404, conflicts 409, source contract violations 502, and unavailable/unconfigured source or database access 503. External source failures never create substitute filings, relationships or fake scores. See [SEC setup, review workflow and limitations](../integration/sec_relationships.md).

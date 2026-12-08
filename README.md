@@ -12,6 +12,10 @@ Open **http://localhost:3000**. This starts the existing NLP, backend, React das
 
 See [final validation evidence](docs/integration/project_completion_validation.md) and [local demo setup and limitations](docs/integration/local_demo.md) for first-time setup, ports, artifact requirements, verification, and shutdown. The existing risk/delay storage APIs remain separate; no validated risk or delay model is claimed. The latest-news overview now defaults to real RSS headlines and refreshes on opening and every five visible minutes; manual/test records stay separate. See [live news and provenance](docs/integration/live_news.md).
 
+The next phase starts with [source-backed relationship evidence and risk feasibility](docs/integration/live_relationships_and_risk.md). Its offline preview checks dated real disclosures and proposes entity matches; live supplier monitoring and validated company-risk forecasting remain unfinished. The existing checkpoint is preserved.
+
+[SEC filing integration](docs/integration/sec_relationships.md) adds on-demand filing discovery and an explicit Neo4j review workflow under `/api/v1/supplier-evidence`. Configure a real local `SEC_CONTACT_EMAIL` before source requests. Approved disclosures have a separate evidence graph API; the React research view and ML graph context remain unchanged.
+
 ---
 
 ## 1. System Architecture

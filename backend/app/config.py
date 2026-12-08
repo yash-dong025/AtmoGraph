@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,7 @@ class Settings(BaseSettings):
     NEO4J_DATABASE: str = "neo4j"
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     NLP_BASE_URL: str = "http://127.0.0.1:8011"
+    SEC_CONTACT_EMAIL: str = Field(default="", repr=False)
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property
