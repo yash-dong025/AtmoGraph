@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.ingestion.ingestion_service import IngestionService, get_ingestion_service
 from app.schemas.article import SourceType
 from app.schemas.ingestion import (
+    ArticleOrder,
     ErrorResponse,
     FeedListResponse,
     IngestionResponse,
@@ -130,8 +131,12 @@ async def ingest_all(
     response_model=NewsListResponse,
     summary="List stored news articles",
     description=(
-        "Returns normalized articles in storage (ingestion) order. Use `limit` and `offset` for "
-        "pagination and `source_type` to filter mock or RSS records."
+        "Returns normalized articles in storage (ingestion) order by default. Use `limit` and "
+        "`offset` for pagination, `source_type` to filter manual/mock/RSS records, and "
+        "`order=published_desc` for newest publication dates first. Filtering and ordering "
+        "are applied before pagination. Undated articles follow dated articles and use "
+        "newest ingestion time first; publication dates remain null when unknown. Equal "
+        "timestamps use ascending article IDs."
     ),
     responses=_STORAGE_ERROR_RESPONSE,
 )
@@ -140,12 +145,13 @@ def list_news(
     offset: int = Query(default=0, ge=0, description="Number of matching articles to skip."),
     source_type: SourceType | None = Query(
         default=None,
-        description="Optional filter: `mock` or `rss`.",
+        description="Optional filter: `manual`, `mock` or `rss`.",
     ),
+    order: ArticleOrder = Query(default="ingested", description="Storage ingestion order or publication date descending."),
     service: IngestionService = Depends(get_ingestion_service),
 ) -> NewsListResponse:
     try:
-        items, total = service.list_articles(limit=limit, offset=offset, source_type=source_type)
+        items, total = service.list_articles(limit=limit, offset=offset, source_type=source_type, order=order)
     except StorageError as exc:
         raise _storage_failure(exc) from exc
     return NewsListResponse(items=items, total=total, limit=limit, offset=offset)

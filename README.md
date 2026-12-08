@@ -10,7 +10,7 @@
 
 Open **http://localhost:3000**. This starts the existing NLP, backend, React dashboard, and an isolated local Neo4j database. The dashboard displays 160 named research entities, real relationships, RSS/manual article analysis, unverified news signals, downstream paths, and real experimental link inference. No Docker account or teammate credential is required locally. Java 21, Python 3.12+, installed project dependencies, datasets, and the existing checkpoint are required.
 
-See [final validation evidence](docs/integration/project_completion_validation.md) and [local demo setup and limitations](docs/integration/local_demo.md) for first-time setup, ports, artifact requirements, verification, and shutdown. The existing risk/delay storage APIs remain separate; no validated risk or delay model is claimed.
+See [final validation evidence](docs/integration/project_completion_validation.md) and [local demo setup and limitations](docs/integration/local_demo.md) for first-time setup, ports, artifact requirements, verification, and shutdown. The existing risk/delay storage APIs remain separate; no validated risk or delay model is claimed. The latest-news overview now defaults to real RSS headlines and refreshes on opening and every five visible minutes; manual/test records stay separate. See [live news and provenance](docs/integration/live_news.md).
 
 ---
 

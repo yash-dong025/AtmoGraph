@@ -28,7 +28,7 @@ def store_analysis(article: dict, annotation: dict, matches: list, signals: list
     """
     revision = analysis_revision(article, annotation, matches, signals)
     params = {
-        **{key: article.get(key) for key in ["article_id", "title", "description", "source", "url", "source_type", "published_at"]},
+        **{key: article.get(key) for key in ["article_id", "title", "description", "source", "url", "source_type", "published_at", "ingested_at"]},
         "content_hash": article["content_hash"], "analysis_revision": revision,
         "annotation": json.dumps(annotation, allow_nan=False), "matches": json.dumps(matches, allow_nan=False),
     }
@@ -73,6 +73,7 @@ def store_analysis(article: dict, annotation: dict, matches: list, signals: list
             MATCH (a:NewsArticle {id:$article_id})
             SET a.title=$title, a.description=$description, a.source=$source,
                 a.url=$url, a.source_type=$source_type, a.published_at=$published_at,
+                a.ingested_at=coalesce(a.ingested_at,$ingested_at),
                 a.content_hash=$content_hash, a.annotation_json=$annotation,
                 a.matches_json=$matches, a.analysis_revision=$analysis_revision,
                 a.analysis_status='committed'
@@ -106,16 +107,21 @@ def store_analysis(article: dict, annotation: dict, matches: list, signals: list
     return db.write_transaction(write)
 
 
-def list_signals(limit: int = 50):
+def list_signals(limit: int = 50, *, source_type: str | None = None, offset: int = 0):
     return db.query("""
         MATCH (s:NewsSignal)-[:FROM_ARTICLE]->(a:NewsArticle)
+        WHERE ($source_type IS NULL OR a.source_type=$source_type)
         OPTIONAL MATCH (s)-[:MENTIONS]->(e:Entity)
         RETURN s.id AS id, s.kind AS kind, s.evidence AS evidence,
                s.verification_status AS verification_status,
                s.detection_method AS detection_method,
                a.id AS article_id, a.title AS title, a.url AS url,
                a.source AS source, a.source_type AS source_type,
-               a.published_at AS published_at,
+               a.published_at AS published_at, a.ingested_at AS ingested_at,
                collect(DISTINCT e.id) AS entity_ids
-        ORDER BY article_id DESC, kind LIMIT $limit
-    """, {"limit": limit})
+        ORDER BY published_at IS NULL ASC,
+                 CASE WHEN published_at IS NOT NULL THEN datetime(published_at).epochMillis END DESC,
+                 coalesce(datetime(ingested_at).epochMillis,0) DESC,
+                 article_id ASC, kind ASC
+        SKIP $offset LIMIT $limit
+    """, {"limit": limit, "source_type": source_type, "offset": offset})

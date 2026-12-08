@@ -9,6 +9,8 @@ This service ingests news and extracts structured entity mentions with provenanc
 
 ## Local integration update
 
+For the live dashboard, the backend requests `GET /api/news?source_type=rss&order=published_desc`. Filtering and publication ordering occur before pagination. Dated articles come first; undated articles keep their unknown date and follow by ingestion time. The standalone endpoint still defaults to its original ingestion order. See [live RSS behavior](../docs/integration/live_news.md).
+
 `POST /api/nlp/analyze` accepts submitted article text with `source_type` `manual` (default) or `mock`, resolves canonical identity before extraction, and runs the existing extractor and annotation store. Raw submissions cannot claim RSS provenance. Bodyless `POST /api/nlp/analyze/{article_id}` analyzes an existing stored article, including RSS records created by the ingestor. Editing a stored article is a new manual submission; changed content reusing an existing ID/URL or crossing origins returns `409`. Manual submissions are included in article statistics.
 
 Article and annotation JSON writes use shared path locks and POSIX file locks for local macOS/Linux workers. Duplicate submissions return the persisted canonical record, preserving ID and provenance. See [identity and consistency rules](../docs/integration/news_consistency.md) for errors, graph transactions, and partial-save retries.

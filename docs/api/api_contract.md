@@ -232,11 +232,12 @@ The local launcher runs the backend on `8010`, the existing NLP service on `8011
 
 | Method | Endpoint | Behavior |
 |---|---|---|
-| GET | `/api/v1/news?limit=200` | Lists articles from the existing NLP store. |
+| GET | `/api/v1/news?limit=200` | Lists RSS articles newest-publication first by default; explicit manual/mock/all archive filters remain available. |
 | POST | `/api/v1/news/ingest` | Calls real public RSS ingestion; returns saved/duplicate/feed-success/feed-failure counters. |
+| POST | `/api/v1/news/analyze-recent?limit=10` | Bodyless bounded analysis of validated canonical RSS candidates; returns counts, partial failures and cache/completion metadata. |
 | POST | `/api/v1/news/analyze` | Submits manual/mock text, extracts entities, and commits an article analysis. |
 | POST | `/api/v1/news/analyze/{article_id}` | Analyzes the canonical stored article; accepts no request body or provenance overrides. |
-| GET | `/api/v1/news/signals` | Lists persisted signals and matched entity IDs. |
+| GET | `/api/v1/news/signals` | Lists RSS-derived signals by publication instant by default; filters before pagination. |
 | GET | `/api/v1/news/health` | Reports the existing NLP model availability. |
 
 Article analysis accepts `title` (1–1000 characters), `description` (up to 20000 characters), `source`, `url`, optional `published_at`, and `source_type` (`manual` or `mock`; default `manual`). Raw submissions cannot claim RSS provenance. RSS articles must be analyzed through the bodyless stored-ID endpoint. Response fields are `article`, `annotation`, `matches`, `matched_entity_ids`, `signals`, `warnings`, canonical `article_id`, `nlp_status: "stored"`, `graph_status: "committed"`, and `analysis_revision`. NLP annotation output retains its model name, mention offsets, taxonomy labels, and extraction methods. Same-content submissions from the same origin return the actual stored article and preserve its ID and provenance. Changed content reusing an existing URL/ID, cross-origin duplicates, and ambiguous identity keys return `409`.
@@ -334,3 +335,7 @@ The frontend interacts with the backend over HTTP JSON REST endpoints:
 
 > These are stored caller-supplied prediction records, not ML link-prediction output. Do not derive them from `POST /api/v1/link-predictions`.
 
+
+## Live RSS defaults
+
+The dashboard automatically fetches real RSS on opening and every five visible minutes. Headline cards are independent of keyword signal detection. Manual/mock records remain stored but are excluded from default news, signals, counts and map highlights. `GET /api/v1/news` accepts `source_type=rss|manual|mock|all`, `order=published_desc|ingested`, `limit` and `offset`; signals accept origin, limit and offset. Publication dates are not fabricated. See [live RSS workflow and error/cache semantics](../integration/live_news.md).

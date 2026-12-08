@@ -11,6 +11,7 @@ from app.schemas.article import Article
 
 IngestionSource = Literal["mock", "rss", "all"]
 IngestionStatus = Literal["success", "partial", "failed"]
+ArticleOrder = Literal["ingested", "published_desc"]
 
 
 class FeedConfig(BaseModel):
@@ -70,7 +71,7 @@ class IngestionResponse(IngestionStats):
 class NewsListResponse(BaseModel):
     """Paginated article listing."""
 
-    items: list[Article] = Field(description="Articles in storage order.")
+    items: list[Article] = Field(description="Matching articles in the requested order, after pagination.")
     total: int = Field(ge=0, description="Total matching articles before pagination.")
     limit: int = Field(ge=1, description="Applied page size.")
     offset: int = Field(ge=0, description="Applied offset.")
@@ -102,6 +103,7 @@ class ErrorResponse(BaseModel):
 
 
 __all__ = [
+    "ArticleOrder",
     "ErrorResponse",
     "FeedConfig",
     "FeedListResponse",

@@ -58,7 +58,17 @@ class MemoryStorage {
 
 export function fakeWindow(hash = '#network') {
   const events = new EventTarget();
+  const documentEvents = new EventTarget();
   const localStorage = new MemoryStorage();
+  const intervals = new Map();
+  let nextTimer = 0;
+  let elapsed = 0;
+  const document = {
+    visibilityState: 'visible',
+    get hidden() { return this.visibilityState !== 'visible'; },
+    addEventListener: documentEvents.addEventListener.bind(documentEvents),
+    removeEventListener: documentEvents.removeEventListener.bind(documentEvents),
+  };
   let currentHash = hash;
   const location = {
     get hash() { return currentHash; },
@@ -74,12 +84,29 @@ export function fakeWindow(hash = '#network') {
     removeEventListener: events.removeEventListener.bind(events),
     dispatchEvent: events.dispatchEvent.bind(events),
     setTimeout, clearTimeout, scrollTo() {},
+    setInterval(callback, delay) { const id = ++nextTimer; intervals.set(id, { callback, delay, due: elapsed + delay }); return id; },
+    clearInterval(id) { intervals.delete(id); },
+    document,
+    async advanceTimers(milliseconds) {
+      const until = elapsed + milliseconds;
+      for (;;) {
+        const due = [...intervals.values()].filter(timer => timer.due <= until).sort((a, b) => a.due - b.due)[0];
+        if (!due) break;
+        elapsed = due.due;
+        due.due += due.delay;
+        await due.callback();
+      }
+      elapsed = until;
+    },
+    setVisibility(state) { document.visibilityState = state; documentEvents.dispatchEvent(new Event('visibilitychange')); },
+    get intervalCount() { return intervals.size; },
     history: {
       replaceState(_state, _title, url) { if (url) currentHash = String(url).includes('#') ? `#${String(url).split('#')[1]}` : ''; },
       pushState(_state, _title, url) { if (url) location.hash = String(url).includes('#') ? `#${String(url).split('#')[1]}` : ''; },
     },
   };
   globalThis.window = window;
+  globalThis.document = document;
   globalThis.localStorage = localStorage;
   return window;
 }
@@ -178,7 +205,7 @@ export function analysis(article) {
   };
 }
 
-export async function mount({ hash = '#network', overrides = {}, graph = fixtures.graph, news = [fixtures.rss], signals = [] } = {}) {
+export async function mount({ hash = '#network', overrides = {}, graph = fixtures.graph, news = [fixtures.rss], signals = [], strictMode = false } = {}) {
   const window = fakeWindow(hash);
   const calls = [];
   const unexpectedRequests = [];
@@ -193,12 +220,13 @@ export async function mount({ hash = '#network', overrides = {}, graph = fixture
     if (exact !== undefined) data = typeof exact === 'function' ? await exact({ method, url, body }) : exact;
     else if (method === 'GET' && url === '/health') data = { status: 'healthy', database: 'connected' };
     else if (method === 'GET' && url.startsWith('/api/v1/graph?')) data = graph;
-    else if (method === 'GET' && url === '/api/v1/news/signals') data = signals;
+    else if (method === 'GET' && url.startsWith('/api/v1/news/signals')) data = signals;
     else if (method === 'GET' && url === '/api/v1/news/health') data = { status: 'ok', model_available: true };
     else if (method === 'GET' && url.startsWith('/api/v1/news?')) data = { items: news, total: news.length };
     else if (method === 'POST' && url.startsWith('/api/v1/news/analyze/')) data = analysis(news.find(article => url.endsWith(encodeURIComponent(article.article_id))) || fixtures.rss);
     else if (method === 'POST' && url === '/api/v1/news/analyze') data = analysis(body);
-    else if (method === 'POST' && url === '/api/v1/news/ingest') data = { total_saved: 0, feeds_successful: 1, feeds_failed: 1, status: 'partial' };
+    else if (method === 'POST' && url === '/api/v1/news/ingest') data = { source: 'rss', total_fetched: 2, total_saved: 0, feeds_successful: 1, feeds_failed: 1, status: 'partial', errors: ['Synthetic unavailable feed'], started_at: '2026-12-07T12:00:00Z', finished_at: '2026-12-07T12:00:01Z' };
+    else if (method === 'POST' && url.startsWith('/api/v1/news/analyze-recent')) data = { status: 'success', analysis: { requested: 1, analyzed: 1, failed: 0, deferred: 0, signals_detected: 0 }, cached: false, finished_at: '2026-12-07T12:00:02Z', errors: [], warnings: [] };
     else if (method === 'GET' && url.startsWith('/api/v1/graph/downstream/')) data = { source_id: 'sampoq:ticker:AAPL', max_hops: 3, downstream: [{ entity_id: 'sampoq:ticker:TSLA', name: 'Tesla', kind: 'COMPANY', country: null, hops: 1, path: ['sampoq:ticker:AAPL', 'sampoq:ticker:TSLA'] }] };
     else if (method === 'POST' && url === '/api/v1/link-predictions') data = { ...body, task: 'link_prediction', link_score: 0.42, score_type: 'model_score', score_semantics: 'Experimental fixture', probability_calibrated: false, prediction_status: 'experimental', source: { id: body.source_id }, target: { id: body.target_id }, model: { name: 'GraphSAGE', version: 'fixture-version' }, warnings: ['Uncalibrated test fixture'] };
     else {
@@ -208,12 +236,12 @@ export async function mount({ hash = '#network', overrides = {}, graph = fixture
     return { data, status: 200, statusText: 'OK', headers: {}, config };
   };
   let renderer;
-  await act(async () => { renderer = TestRenderer.create(React.createElement(App)); });
+  await act(async () => { renderer = TestRenderer.create(strictMode ? React.createElement(React.StrictMode, null, React.createElement(App)) : React.createElement(App)); });
   await flush();
   return { renderer, window, calls, handlers,
     async close() {
       await act(async () => renderer.unmount());
-      delete globalThis.window; delete globalThis.localStorage; delete globalThis.__atmographHttp;
+      delete globalThis.window; delete globalThis.document; delete globalThis.localStorage; delete globalThis.__atmographHttp;
       assert.deepEqual(unexpectedRequests, [], 'Every application HTTP request must have an explicit transport fixture');
     },
   };

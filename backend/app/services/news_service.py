@@ -78,16 +78,17 @@ def analyze_news(payload: dict):
     )
 
 
-def analyze_stored_news(article_id: str):
+def analyze_stored_news(article_id: str, *, timeout_seconds: float | None = None, expected_article: dict | None = None):
     try:
         require_article_id(article_id)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
-    extracted = nlp_request("POST", f"/api/nlp/analyze/{quote(article_id, safe='')}")
-    return _store_extraction(extracted, expected_article_id=article_id)
+    options = {"timeout": timeout_seconds} if timeout_seconds is not None else {}
+    extracted = nlp_request("POST", f"/api/nlp/analyze/{quote(article_id, safe='')}", **options)
+    return _store_extraction(extracted, expected_article_id=article_id, expected_article=expected_article)
 
 
-def _store_extraction(extracted, *, expected_source_type=None, expected_article_id=None, expected_content_hash=None):
+def _store_extraction(extracted, *, expected_source_type=None, expected_article_id=None, expected_content_hash=None, expected_article=None):
     try:
         validated = UpstreamAnalysis.model_validate(extracted)
         article = validated.article.model_dump(mode="json")
@@ -98,6 +99,8 @@ def _store_extraction(extracted, *, expected_source_type=None, expected_article_
             raise ValueError("Stored article response has a different identity")
         if expected_content_hash is not None and article["content_hash"] != expected_content_hash:
             raise ValueError("Submitted article response has different normalized content")
+        if expected_article is not None and article != expected_article:
+            raise ValueError("Recent RSS analysis changed the canonical article or its provenance")
     except (ValidationError, ValueError, TypeError) as exc:
         raise HTTPException(502, detail="NLP response violates the article/annotation contract.") from exc
     article_id = article["article_id"]

@@ -181,12 +181,12 @@ test('NLP outage disables article submission while graph remains available', asy
     await navigate(context.window, '#network');
     assert.match(rendered(context.renderer), /Apple/);
     assert.match(rendered(context.renderer), /Tesla/);
-    assert.equal(posts(context).length, 0);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/analyze').length, 0);
   } finally { await context.close(); }
 });
 
 test('signal company control navigates to the selected company in network view', async () => {
-  const context = await mount({ hash: '#news', signals: [fixtures.signal] });
+  const context = await mount({ hash: '#news', signals: [{ ...fixtures.signal, source_type: 'rss' }] });
   try {
     const controls = context.renderer.root.findAll(node => node.type === 'button' && text(node).trim() === 'Apple');
     assert.equal(controls.length, 1);
@@ -202,7 +202,7 @@ test('signal company control navigates to the selected company in network view',
 test('partial resource failures do not discard a successful graph response', async () => {
   const context = await mount({ overrides: {
     'GET /health': () => { throw httpFailure(503, 'Health check unavailable'); },
-    'GET /api/v1/news/signals': () => { throw httpFailure(503, 'Signals unavailable'); },
+    'GET /api/v1/news/signals?source_type=rss': () => { throw httpFailure(503, 'Signals unavailable'); },
   } });
   try {
     assert.match(rendered(context.renderer), /Apple/);
@@ -216,7 +216,7 @@ test('committed analysis stays visible if follow-up refresh fails', async () => 
   try {
     await manualDraft(context, 'Committed despite unavailable refresh');
     context.handlers['GET /api/v1/graph?limit=500'] = () => { throw httpFailure(503, 'Refresh unavailable'); };
-    context.handlers['GET /api/v1/news/signals'] = () => { throw httpFailure(503, 'Signal refresh unavailable'); };
+    context.handlers['GET /api/v1/news/signals?source_type=rss'] = () => { throw httpFailure(503, 'Signal refresh unavailable'); };
     await click(button(context.renderer, 'Analyze & save'));
     assert.match(rendered(context.renderer), /saved|committed/i);
     assert.match(rendered(context.renderer), /synthetic-test-model/);
@@ -243,7 +243,7 @@ test('RSS ingestion surfaces partial-feed counters and refreshes article list', 
   const context = await mount({ hash: '#news' });
   try {
     await click(button(context.renderer, 'Fetch live RSS'));
-    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 1);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 2);
     assert.ok(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length >= 2);
     assert.match(rendered(context.renderer), /1.*feed|feed.*1/i);
     assert.match(rendered(context.renderer), /unavailable|failed/i);
@@ -265,17 +265,17 @@ test('late initial health cannot replace a newer RSS article list with old resul
   const fresh = { ...fixtures.rss, article_id: 'rss:fresh-result', title: 'Fresh RSS list after ingestion' };
   const context = await mount({ hash: '#news', overrides: { 'GET /health': () => health.promise } });
   try {
-    assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 1);
+    assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 2);
     const fetch = button(context.renderer, 'Fetch live RSS');
     assert.ok(!fetch.props.disabled, 'RSS ingestion is independent of pending initial health');
-    context.handlers['GET /api/v1/news?limit=200'] = { items: [fresh], total: 1 };
+    context.handlers['GET /api/v1/news?limit=200&source_type=rss&order=published_desc'] = { items: [fresh], total: 1 };
     await click(fetch);
     assert.ok(button(context.renderer, /Fresh RSS list after ingestion/));
     await act(async () => health.resolve({ status: 'healthy', database: 'connected' }));
     await flush();
     assert.ok(button(context.renderer, /Fresh RSS list after ingestion/), 'Old initial refresh cannot overwrite newer articles');
     assert.equal(context.renderer.root.findAll(node => node.type === 'button' && /Apple announces product update/.test(text(node))).length, 0);
-    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 1);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 2);
   } finally { health.resolve({ status: 'healthy', database: 'connected' }); await context.close(); }
 });
 
@@ -298,13 +298,12 @@ test('pending NLP health does not hide the ready graph or backend health', async
 test('late initial article response cannot replace articles fetched after RSS ingestion', async () => {
   const oldArticles = deferred();
   const fresh = { ...fixtures.rss, article_id: 'rss:newer-response', title: 'Newer RSS response must remain visible' };
+  let reads = 0;
   const context = await mount({ hash: '#news', overrides: {
-    'GET /api/v1/news?limit=200': () => oldArticles.promise,
+    'GET /api/v1/news?limit=200&source_type=rss&order=published_desc': () => ++reads === 1 ? oldArticles.promise : { items: [fresh], total: 1 },
   } });
   try {
-    assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 1);
-    context.handlers['GET /api/v1/news?limit=200'] = { items: [fresh], total: 1 };
-    await click(button(context.renderer, 'Fetch live RSS'));
+    assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 2);
     assert.ok(button(context.renderer, /Newer RSS response must remain visible/));
     await act(async () => oldArticles.resolve({ items: [fixtures.rss], total: 1 }));
     await flush();

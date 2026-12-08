@@ -9,7 +9,7 @@ import type {
   LinkPredictionRequest,
   LinkPredictionResponse,
   HealthStatus,
-  NewsArticle, NewsAnalysis, NewsSignal,
+  NewsArticle, NewsAnalysis, NewsSignal, NewsIngestionResponse, RecentNewsAnalysisResponse,
 } from '../types/api';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
@@ -23,9 +23,17 @@ const client = axios.create({
 });
 
 export const apiService = {
-  getNews: async (): Promise<{items: NewsArticle[]; total: number}> => (await client.get('/api/v1/news?limit=200')).data,
-  getSignals: async (): Promise<NewsSignal[]> => (await client.get('/api/v1/news/signals')).data,
-  ingestNews: async (): Promise<{total_saved: number; feeds_successful: number; feeds_failed: number; status: string}> => (await client.post('/api/v1/news/ingest')).data,
+  getNews: async (): Promise<{items: NewsArticle[]; total: number}> => {
+    const { data } = await client.get<{items: NewsArticle[]; total: number}>('/api/v1/news?limit=200&source_type=rss&order=published_desc');
+    const items = data.items.filter(article => article.source_type === 'rss');
+    return { items, total: items.length === data.items.length ? data.total : items.length };
+  },
+  getSignals: async (): Promise<NewsSignal[]> => {
+    const { data } = await client.get<NewsSignal[]>('/api/v1/news/signals?source_type=rss');
+    return data.filter(signal => signal.source_type === 'rss');
+  },
+  ingestNews: async (): Promise<NewsIngestionResponse> => (await client.post('/api/v1/news/ingest')).data,
+  analyzeRecentNews: async (): Promise<RecentNewsAnalysisResponse> => (await client.post('/api/v1/news/analyze-recent?limit=10')).data,
   analyzeNews: async (article: NewsArticle): Promise<NewsAnalysis> => {
     if (article.article_id) {
       return (await client.post(`/api/v1/news/analyze/${encodeURIComponent(article.article_id)}`)).data;

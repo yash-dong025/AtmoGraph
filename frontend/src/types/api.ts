@@ -121,6 +121,30 @@ export interface NewsArticle {
   url: string;
   source_type: 'manual' | 'rss' | 'mock';
   published_at?: string | null;
+  ingested_at?: string;
+}
+
+export interface NewsIngestionResponse {
+  status: 'success' | 'partial' | 'failed';
+  source: 'rss';
+  total_fetched: number;
+  total_saved: number;
+  duplicates_skipped: number;
+  invalid_articles: number;
+  feeds_successful: number;
+  feeds_failed: number;
+  errors: string[];
+  started_at: string;
+  finished_at: string;
+}
+
+export interface RecentNewsAnalysisResponse {
+  status: 'success' | 'partial' | 'failed';
+  analysis: { requested: number; analyzed: number; failed: number; deferred: number; signals_detected: number };
+  finished_at: string;
+  cached: boolean;
+  errors: { article_id: string; status_code: number; message: string }[];
+  warnings: string[];
 }
 
 export interface NewsSignal {
@@ -135,6 +159,7 @@ export interface NewsSignal {
   url?: string;
   source?: string;
   source_type?: string;
+  published_at?: string | null;
 }
 
 export interface NewsAnalysis {

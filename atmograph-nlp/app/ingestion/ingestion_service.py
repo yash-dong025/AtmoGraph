@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import lru_cache
 
 from app.config import Settings, get_settings
@@ -18,6 +18,7 @@ from app.ingestion.mock_ingestor import MockIngestor
 from app.ingestion.rss_ingestor import RssIngestor
 from app.schemas.article import Article, SourceType
 from app.schemas.ingestion import (
+    ArticleOrder,
     FeedConfig,
     IngestionResponse,
     IngestionSource,
@@ -84,11 +85,30 @@ class IngestionService:
         limit: int,
         offset: int,
         source_type: SourceType | None = None,
+        order: ArticleOrder = "ingested",
     ) -> tuple[list[Article], int]:
-        """Return a page of articles and the total count before pagination."""
+        """Filter, optionally order, then return a page and its matching total.
+
+        Publication order puts dated articles first, newest first. Undated
+        articles follow in descending ingestion time; their publication date
+        remains unknown. Equal timestamps use ascending article IDs. The
+        default preserves the existing storage order exactly.
+        """
+        if order not in {"ingested", "published_desc"}:
+            raise ValueError("Unsupported article order")
         articles = self._storage.load()
         if source_type is not None:
             articles = [article for article in articles if article.source_type == source_type]
+        if order == "published_desc":
+            # Stable sorting retains ascending IDs when effective timestamps tie.
+            articles = sorted(articles, key=lambda article: article.article_id)
+            articles.sort(
+                key=lambda article: (
+                    article.published_at is not None,
+                    (article.published_at or article.ingested_at).astimezone(timezone.utc),
+                ),
+                reverse=True,
+            )
         total = len(articles)
         return articles[offset : offset + limit], total
 

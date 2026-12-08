@@ -1,5 +1,6 @@
 # Final local research workflow validation — 7 December 2026
 
+> Subsequent live-news correction: see [RSS workflow](live_news.md) and [live-news validation](live_news_validation.md). The results below describe the earlier complete-workflow validation.
 ## Supported scope and outcome
 
 The integrated local research application connects RSS ingestion, the existing spaCy extractor, canonical article storage, graph entity matching, Neo4j, downstream traversal, the preserved GraphSAGE checkpoint, and the React dashboard. These paths were tested through actual services and a real Chromium browser. The supported local workflow passes its acceptance checks after the fixes below.

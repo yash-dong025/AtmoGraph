@@ -94,7 +94,7 @@ def test_nlp_unavailable_returns_503(monkeypatch):
 def test_database_failure_is_clear_api_error(monkeypatch):
     from neo4j.exceptions import ServiceUnavailable
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise ServiceUnavailable("offline")
 
     monkeypatch.setattr(news_service.news_repository, "list_signals", fail)

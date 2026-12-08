@@ -90,3 +90,7 @@ frontend/
 
 
 Selecting a stored article preserves its canonical ID. Editing content or source clears that ID and marks the submission manual. Raw submissions cannot claim RSS provenance. Identity conflicts display the backend error; graph-save failures retain a confirmed stored ID for explicit retry. See [consistency and retry semantics](../docs/integration/news_consistency.md).
+
+## Live RSS default
+
+The overview shows actual RSS headlines with publisher, source links and original local publication date/time. Opening the workspace starts a publisher refresh, then polling repeats every five visible minutes. Headlines appear before the bounded background analysis finishes. Status distinguishes cached data, an active fetch, successful feed checks, partial failures and reused analysis. Manual/test records never enter the default RSS lists, counts, signal panels or map highlights; explicit manual analysis remains available separately. See [the live-news contract](../docs/integration/live_news.md).

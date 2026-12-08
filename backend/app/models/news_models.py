@@ -161,3 +161,32 @@ class UpstreamAnalysis(BaseModel):
             ):
                 raise ValueError("Entity offsets or article identity do not match source text")
         return self
+
+
+class RecentAnalysisCounts(BaseModel):
+    requested: int = Field(ge=0, le=10)
+    analyzed: int = Field(ge=0, le=10)
+    failed: int = Field(ge=0, le=10)
+    deferred: int = Field(ge=0, le=10)
+    signals_detected: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def complete_accounting(self):
+        if self.requested != self.analyzed + self.failed + self.deferred:
+            raise ValueError("Recent analysis counts must account for every requested article")
+        return self
+
+
+class RecentAnalysisError(BaseModel):
+    article_id: str
+    status_code: int
+    message: str
+
+
+class RecentNewsAnalysis(BaseModel):
+    status: Literal["success", "partial", "failed"]
+    analysis: RecentAnalysisCounts
+    finished_at: datetime
+    cached: bool
+    errors: list[RecentAnalysisError]
+    warnings: list[str]

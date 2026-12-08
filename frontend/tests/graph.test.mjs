@@ -105,7 +105,7 @@ test('delayed inference survives navigation while company mutators remain blocke
     assert.equal(nodeNamed(context.renderer, 'Tesla').props['aria-pressed'], false);
     await navigate(context.window, '#news');
     assert.ok(button(context.renderer, 'Write article').props.disabled);
-    assert.ok(button(context.renderer, 'Fetch live RSS').props.disabled);
+    assert.equal(button(context.renderer, 'Fetch live RSS').props.disabled, false, 'Background RSS is independent of pair inference');
     await act(async () => request.resolve({
       source_id: fixtures.graph.nodes[0].id, target_id: fixtures.graph.nodes[1].id,
       link_score: 0.37, task: 'link_prediction', score_type: 'model_score',
