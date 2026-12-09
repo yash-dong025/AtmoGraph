@@ -7,22 +7,24 @@ import {
 import axios from 'axios';
 import { apiService } from './services/api';
 import { NetworkGraph } from './components/NetworkGraph';
-import type { DownstreamResponse, GraphData, LinkPredictionResponse, NewsAnalysis, NewsArticle, NewsSignal, NewsIngestionResponse, RecentNewsAnalysisResponse } from './types/api';
+import { SupplierEvidence, LiveSourceSummary } from './components/SupplierEvidence';
+import type { DownstreamResponse, GraphData, LinkPredictionResponse, NewsAnalysis, NewsArticle, NewsSignal, LiveDataStatus, LiveSource } from './types/api';
 import './styles.css';
 
-type View = 'network' | 'news' | 'links';
-type Resource = 'health' | 'graph' | 'signals' | 'nlp' | 'news';
+type View = 'network' | 'news' | 'links' | 'evidence';
+type Resource = 'health' | 'graph' | 'signals' | 'nlp' | 'news' | 'live';
 const emptyGraph: GraphData = { nodes: [], edges: [] };
 const blankArticle: NewsArticle = { title: '', description: '', source: 'Submitted article', url: '', source_type: 'manual' };
-const newsRefreshInterval = 5 * 60 * 1000;
+const workspacePollInterval = 30 * 1000;
 const views = {
   network: { label: 'Network overview', title: 'A clearer view of your supply chain.', description: 'Explore companies, follow connections, and see where the network leads.', icon: Network },
   news: { label: 'News & signals', title: 'Put the news in context.', description: 'Turn article mentions into traceable evidence across your network.', icon: Newspaper },
+  evidence: { label: 'Live suppliers', title: 'Supplier evidence, continuously checked.', description: 'Follow dated SEC disclosures and reviewed supply relationships, with their sources attached.', icon: ShieldCheck },
   links: { label: 'Link explorer', title: 'Explore the connections between companies.', description: 'Compare a pair of companies with the existing experimental graph model.', icon: Link2 },
 };
 function readView(): View {
   const hash = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
-  return hash === 'news' ? 'news' : hash === 'links' || hash === 'inference' ? 'links' : 'network';
+  return hash === 'evidence' ? 'evidence' : hash === 'news' ? 'news' : hash === 'links' || hash === 'inference' ? 'links' : 'network';
 }
 function message(error: unknown): string {
   if (axios.isAxiosError(error)) {
@@ -42,9 +44,10 @@ function dateLabel(value?: string | null) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Date not recorded' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
-function refreshTimeLabel(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Refresh time not recorded' : date.toLocaleString();
+function graphContentKey(graph: GraphData) {
+  // Ignore backend bookkeeping properties so background reads keep the current canvas and zoom.
+  return JSON.stringify({ nodes: graph.nodes.map(node => [node.id, node.name, node.kind, node.country, node.city, node.source_dataset, node.ml_available]),
+    edges: graph.edges.map(edge => [edge.source, edge.target, edge.kind, edge.transit_days, edge.confidence, edge.source_dataset]) });
 }
 function EmptyState({ icon: Icon, title, children }: { icon: typeof Network; title: string; children: React.ReactNode }) {
   return <div className="empty-state"><span className="empty-icon"><Icon size={23} /></span><h3>{title}</h3><p>{children}</p></div>;
@@ -65,14 +68,12 @@ export default function App() {
   const loadVersion = useRef(0);
   const newsVersion = useRef(0);
   const signalsVersion = useRef(0);
-  const newsRefreshInFlight = useRef(false);
-  const lastNewsAttempt = useRef<number | null>(null);
-  const [newsRefreshing, setNewsRefreshing] = useState(false);
-  const [newsRefreshState, setNewsRefreshState] = useState<'cache' | 'updating' | 'fetched' | 'failed'>('cache');
+  const refreshInFlight = useRef(false);
+  const refreshRequestInFlight = useRef(false);
+  const [liveStatus, setLiveStatus] = useState<LiveDataStatus | null>(null);
+  const [requestingSource, setRequestingSource] = useState<LiveSource | null>(null);
+  const [queuedRefresh, setQueuedRefresh] = useState<Partial<Record<LiveSource, string>>>({});
   const [newsRefreshError, setNewsRefreshError] = useState('');
-  const [newsIngestion, setNewsIngestion] = useState<NewsIngestionResponse | null>(null);
-  const [recentNewsAnalysis, setRecentNewsAnalysis] = useState<RecentNewsAnalysisResponse | null>(null);
-  const [newsAnalysisPending, setNewsAnalysisPending] = useState(false);
   const [ready, setReady] = useState<Partial<Record<Resource, boolean>>>({});
   const mounted = useRef(false);
   const [error, setError] = useState('');
@@ -101,6 +102,7 @@ export default function App() {
       signals: 'News signals could not be refreshed.',
       nlp: 'Article extraction is unavailable.',
       news: 'Stored articles could not be refreshed.',
+      live: 'Automatic update status is unavailable. Previously loaded data is kept.',
     };
     const current = (resource: Resource) => mounted.current && version === loadVersion.current
       && (resource !== 'news' || articleVersion === newsVersion.current)
@@ -123,87 +125,81 @@ export default function App() {
     }
     await Promise.all([
       observe('health', apiService.checkHealth(), status => { setHealth(status.database === 'connected' ? 'connected' : 'unavailable'); }),
-      observe('graph', apiService.getGraph(500), network => { setGraph(network); }),
+      observe('graph', apiService.getGraph(500), network => { setGraph(current => graphContentKey(current) === graphContentKey(network) ? current : network); }),
       observe('signals', apiService.getSignals(), saved => { setSignals(saved.filter(signal => signal.source_type === 'rss')); }),
       observe('nlp', apiService.checkNlp(), nlp => { setNlpReady(nlp.model_available); return nlp.model_available ? undefined : failureText.nlp; }),
       observe('news', apiService.getNews(), articles => { setNews(articles.items.filter(item => item.source_type === 'rss')); setNewsTotal(articles.total); }),
+      observe('live', apiService.getLiveDataStatus(), status => { setLiveStatus(status); }),
     ]);
     if (mounted.current && version === loadVersion.current) setLoading(false);
     return failures;
   }, []);
 
-  const fetchNews = useCallback(async () => {
-    if (newsRefreshInFlight.current || !mounted.current) return;
-    newsRefreshInFlight.current = true;
-    lastNewsAttempt.current = Date.now();
-    setNewsRefreshing(true); setNewsRefreshState('updating'); setNewsRefreshError('');
+  const requestSourceRefresh = useCallback(async (source: LiveSource) => {
+    if (refreshRequestInFlight.current) return;
+    refreshRequestInFlight.current = true;
+    setRequestingSource(source);
+    if (source === 'rss') setNewsRefreshError('');
     try {
-      const result = await apiService.ingestNews();
+      const response = await apiService.requestLiveRefresh(source);
+      if (response.status !== 'queued' || !response.sources.includes(source)
+        || !Number.isFinite(Date.parse(response.queued_at))) throw new Error('The update service returned an invalid queue result.');
       if (!mounted.current) return;
-      if (result.source !== 'rss' || !['success', 'partial', 'failed'].includes(result.status)
-        || !Number.isFinite(Date.parse(result.finished_at))) throw new Error('The RSS service returned an invalid refresh result.');
-      setNewsIngestion(result);
-      // Keep cached headlines visible during ingestion. Invalidate older reads
-      // only once the publisher fetch has finished and a fresh read begins.
-      const version = ++newsVersion.current;
-      const articles = await apiService.getNews();
-      if (!mounted.current) return;
-      if (version === newsVersion.current) {
-        setNews(articles.items.filter(item => item.source_type === 'rss')); setNewsTotal(articles.total);
-        setReady(current => ({ ...current, news: true }));
-        setIssues(current => ({ ...current, news: undefined }));
-      }
-      if (result.status === 'failed' || result.feeds_successful === 0) {
-        setNewsRefreshState('failed');
-        setNewsRefreshError('The RSS feeds could not be refreshed. Previously stored articles remain available.');
-        return;
-      }
-      setNewsRefreshState('fetched'); setNewsAnalysisPending(true);
-      try {
-        const batch = await apiService.analyzeRecentNews();
-        if (!mounted.current) return;
-        setRecentNewsAnalysis(batch);
-        // Analysis finishes after headline loading. A separate signal ticket
-        // rejects cached signal reads without invalidating newer headlines.
-        const signalVersion = ++signalsVersion.current;
-        const savedSignals = await apiService.getSignals();
-        if (!mounted.current || signalVersion !== signalsVersion.current) return;
-        setSignals(savedSignals.filter(signal => signal.source_type === 'rss'));
-        setReady(current => ({ ...current, signals: true }));
-        setIssues(current => ({ ...current, signals: undefined }));
-      } catch (failure) {
-        if (mounted.current) setNewsRefreshError(`RSS headlines are available. Signal analysis could not finish: ${message(failure)}`);
-      } finally { if (mounted.current) setNewsAnalysisPending(false); }
+      setQueuedRefresh(current => ({ ...current, [source]: response.queued_at }));
+      await refresh();
     } catch (failure) {
-      if (mounted.current) {
-        setNewsRefreshState('failed');
-        setNewsRefreshError(`Live RSS refresh failed. Cached articles remain available. ${message(failure)}`);
-      }
+      if (source === 'rss' && mounted.current) setNewsRefreshError(`Live RSS refresh could not be queued. Cached articles remain available. ${message(failure)}`);
+      throw failure;
     } finally {
-      newsRefreshInFlight.current = false;
-      if (mounted.current) setNewsRefreshing(false);
+      refreshRequestInFlight.current = false;
+      if (mounted.current) setRequestingSource(null);
     }
-  }, []);
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!liveStatus) return;
+    setQueuedRefresh(current => {
+      const remaining = { ...current };
+      for (const source of ['rss', 'sec'] as const) {
+        const queuedAt = current[source];
+        const result = liveStatus[source];
+        if (queuedAt && result.state !== 'running' && !liveStatus.pending_sources.includes(source)
+          && result.last_attempt_at && Date.parse(result.last_attempt_at) >= Date.parse(queuedAt)) delete remaining[source];
+      }
+      return Object.keys(remaining).length === Object.keys(current).length ? current : remaining;
+    });
+  }, [liveStatus]);
 
   useEffect(() => {
     mounted.current = true;
-    void refresh();
-    const refreshWhenVisible = () => {
-      if (document.visibilityState !== 'hidden'
-        && (lastNewsAttempt.current === null || Date.now() - lastNewsAttempt.current >= newsRefreshInterval)) void fetchNews();
+    const readWhenVisible = async () => {
+      if (document.visibilityState === 'hidden' || refreshInFlight.current) return;
+      refreshInFlight.current = true;
+      try { await refresh(); } finally { refreshInFlight.current = false; }
     };
-    refreshWhenVisible();
-    const timer = window.setInterval(refreshWhenVisible, newsRefreshInterval);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
+    void readWhenVisible();
+    const timer = window.setInterval(() => void readWhenVisible(), workspacePollInterval);
+    const onVisibilityChange = () => { if (document.visibilityState !== 'hidden') void readWhenVisible(); };
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const onHashChange = () => { setView(readView()); mainHeading.current?.focus(); };
     window.addEventListener('hashchange', onHashChange);
     return () => {
       mounted.current = false;
       window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, [refresh, fetchNews]);
+  }, [refresh]);
+  useEffect(() => {
+    if (!queuedRefresh.rss && !queuedRefresh.sec && !liveStatus?.running && !liveStatus?.pending_sources.length) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden' && !refreshInFlight.current) {
+        refreshInFlight.current = true;
+        void refresh().finally(() => { refreshInFlight.current = false; });
+      }
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [queuedRefresh, liveStatus?.running, liveStatus?.pending_sources.length, refresh]);
   useEffect(() => {
     const source = graph.nodes.some(node => node.id === selected) ? selected : graph.nodes[0]?.id || '';
     if (source !== selected) { setSelected(source); setPrediction(null); setDownstream(null); }
@@ -296,23 +292,20 @@ export default function App() {
     <div className="signal-footer"><span>{signal.source || 'Source not recorded'} · {signal.source_type || 'Origin not recorded'}</span>{/^https?:\/\//i.test(signal.url || '') && <a href={signal.url} target="_blank" rel="noreferrer">Read source<ArrowUpRight size={13} /></a>}</div>
   </article>);
 
-  const refreshStatusLabel = {
-    cache: 'Cached RSS', updating: 'Updating live RSS', fetched: 'RSS fetched', failed: 'Refresh failed',
-  }[newsRefreshState];
-  const rssStatus = <div className="rss-refresh-status" aria-live="polite" aria-busy={newsRefreshing}>
-    <div className="rss-refresh-heading"><span className={`rss-status ${newsRefreshState}`} role="status">{newsRefreshing ? <Loader2 size={14} className="spin" /> : <Radio size={14} />}{refreshStatusLabel}</span>{newsIngestion && <time dateTime={newsIngestion.finished_at}>RSS check: {refreshTimeLabel(newsIngestion.finished_at)}</time>}</div>
-    <p>{newsIngestion ? `${newsIngestion.feeds_successful} feeds succeeded · ${newsIngestion.feeds_failed} failed · ${newsIngestion.total_saved} new articles saved.` : 'Showing stored RSS articles. Live refresh runs on opening and every 5 minutes while this page is visible.'}</p>
-    {newsAnalysisPending && <p>Headlines are ready. Checking recent RSS articles for unverified keyword signals…</p>}
-    {!newsAnalysisPending && recentNewsAnalysis && <p>{recentNewsAnalysis.cached ? 'Reused recent analysis' : 'Recent analysis'}: {recentNewsAnalysis.analysis.analyzed} analyzed · {recentNewsAnalysis.analysis.failed} failed · {recentNewsAnalysis.analysis.deferred} deferred · {recentNewsAnalysis.analysis.signals_detected} keyword signals. <time dateTime={recentNewsAnalysis.finished_at}>{refreshTimeLabel(recentNewsAnalysis.finished_at)}</time></p>}
+  const newsRefreshing = requestingSource === 'rss' || !!queuedRefresh.rss
+    || liveStatus?.rss.state === 'running' || !!liveStatus?.pending_sources.includes('rss');
+  const liveBusy = !!requestingSource || !!liveStatus?.running || !!liveStatus?.pending_sources.length
+    || !!queuedRefresh.rss || !!queuedRefresh.sec;
+  const newsRefreshState = newsRefreshing ? 'updating' : liveStatus?.rss.state === 'failed' ? 'failed' : 'cache';
+  const rssStatus = <>
+    <LiveSourceSummary source="rss" status={liveStatus} unavailable={!!issues.live} queued={!!queuedRefresh.rss} />
     {newsRefreshError && <p className="rss-refresh-warning" role="status">{newsRefreshError}</p>}
-    {newsIngestion && newsIngestion.status !== 'success' && newsIngestion.errors.length > 0 && <p className="rss-refresh-warning">Some feeds are unavailable. Stored articles keep their original publication dates.</p>}
-    {recentNewsAnalysis?.warnings.map(warning => <p className="rss-refresh-warning" key={warning}>{warning}</p>)}
-  </div>;
+  </>;
   const headlineCards = (items: NewsArticle[]) => items.map(item => <article className="rss-headline" key={item.article_id || item.url}>
     <div className="rss-headline-meta"><strong>{item.source}</strong><span className="badge teal">RSS</span></div>
     <h3>{/^https?:\/\//i.test(item.url) ? <a href={item.url} target="_blank" rel="noreferrer">{item.title}<ArrowUpRight size={15} /></a> : item.title}</h3>
     {item.description && <p>{item.description}</p>}
-    <div className="rss-headline-footer">{item.published_at && Number.isFinite(Date.parse(item.published_at)) ? <time dateTime={item.published_at}>Published {refreshTimeLabel(item.published_at)}</time> : <span>Publication date not recorded</span>}{/^https?:\/\//i.test(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Read source<ArrowUpRight size={13} /></a>}</div>
+    <div className="rss-headline-footer">{item.published_at && Number.isFinite(Date.parse(item.published_at)) ? <time dateTime={item.published_at}>Published {new Date(item.published_at).toLocaleString()}</time> : <span>Publication date not recorded</span>}{/^https?:\/\//i.test(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Read source<ArrowUpRight size={13} /></a>}</div>
   </article>);
 
   return <div className="app-shell">
@@ -327,7 +320,7 @@ export default function App() {
     <main id="workspace-main">
       <header className="topbar"><div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{header.label}</strong></div><div className="topbar-actions"><span className={`connection ${health === 'connected' ? '' : 'connection-offline'}`}><span className={`status-dot ${health === 'connected' ? '' : 'offline'}`} />{health === 'checking' ? 'Checking connection' : health === 'connected' ? 'Connected' : 'Service unavailable'}</span><button className="button secondary compact" disabled={!!busy || loading} onClick={() => run('Refreshing data', async () => { const failures = await refresh(); setNotice(failures.length ? 'Refresh finished with unavailable services. Previous data is kept where available.' : 'Workspace is up to date.'); })}><RefreshCw size={15} />Refresh data</button></div></header>
       <div className="page-content">
-        <div className="page-heading"><div><span className="eyebrow"><span />{view === 'network' ? 'THE BIG PICTURE' : view === 'news' ? 'FROM SOURCE TO SIGNAL' : 'GRAPH MACHINE LEARNING'}</span><h1 ref={mainHeading} tabIndex={-1}>{header.title}</h1><p>{header.description}</p></div>{view === 'network' && <button className="button primary" onClick={() => navigate('news')}><Plus size={16} />Analyze an article</button>}</div>
+        <div className="page-heading"><div><span className="eyebrow"><span />{view === 'network' ? 'THE BIG PICTURE' : view === 'news' ? 'FROM SOURCE TO SIGNAL' : view === 'evidence' ? 'LIVE SOURCE MONITORING' : 'GRAPH MACHINE LEARNING'}</span><h1 ref={mainHeading} tabIndex={-1}>{header.title}</h1><p>{header.description}</p></div>{view === 'network' && <button className="button primary" onClick={() => navigate('news')}><Plus size={16} />Analyze an article</button>}</div>
         <div className="feedback-area" aria-busy={!!busy || loading}>
           {error && <div className="alert error" role="alert"><HelpCircle size={19} /><div><strong>We couldn’t complete that action.</strong><p>{error}</p></div><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={16} /></button></div>}
           {notice && <div className="alert success" role="status"><CheckCircle2 size={18} /><p>{notice}</p><button className="icon-button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button></div>}
@@ -336,6 +329,7 @@ export default function App() {
         </div>
 
         {view === 'network' && <>
+          <div className="live-evidence-callout"><div><Radio size={18} /><span><strong>Live sources, separate from the research graph</strong><small>SEC filings are checked automatically by the backend. Reviewed disclosures have their own evidence map.</small></span></div><button className="button secondary compact" onClick={() => navigate('evidence')}>Open live suppliers<ArrowRight size={14} /></button></div>
           <section className="stats-grid" aria-label="Workspace statistics">
             <div className="stat-card"><span className="stat-icon violet"><Building2 size={19} /></span><div><span>Companies in view</span><strong>{ready.graph ? graph.nodes.length.toLocaleString() : '—'}</strong><small>Named research entities</small></div></div>
             <div className="stat-card"><span className="stat-icon teal"><GitBranch size={19} /></span><div><span>Supply relationships</span><strong>{ready.graph ? graph.edges.length.toLocaleString() : '—'}</strong><small>Observed directed links</small></div></div>
@@ -343,7 +337,7 @@ export default function App() {
             <div className="stat-card"><span className="stat-icon blue"><Newspaper size={19} /></span><div><span>RSS articles</span><strong>{ready.news ? newsTotal.toLocaleString() : '—'}</strong><small>Publisher feed records</small></div></div>
           </section>
           <div className="network-grid">
-            <section className="panel network-panel"><div className="panel-heading"><div className="title-with-icon"><span className="heading-icon"><Network size={18} /></span><div><h2>Relationship map</h2><p>Select a company to explore its connections.</p></div></div><span className="badge neutral"><span className="tiny-dot" />SAMPOQ dataset</span></div>
+            <section className="panel network-panel"><div className="panel-heading"><div className="title-with-icon"><span className="heading-icon"><Network size={18} /></span><div><h2>Research relationship map</h2><p>Historical research links. Open Live suppliers for reviewed SEC evidence.</p></div></div><span className="badge neutral"><span className="tiny-dot" />SAMPOQ dataset</span></div>
               {graph.nodes.length ? <NetworkGraph graph={graph} selected={selected} reached={reached} mentioned={mentioned} onSelect={selectNode} disabled={!!busy} /> : <EmptyState icon={Network} title={loading ? 'Loading the network' : 'Your network will appear here'}>{loading ? 'Preparing the research graph.' : 'Check the service connection, then refresh your workspace.'}</EmptyState>}
             </section>
             <section className="panel entity-panel"><div className="panel-heading"><h2>Company explorer</h2><span className="badge neutral">{graph.nodes.length}</span></div>
@@ -357,7 +351,7 @@ export default function App() {
         </>}
 
         {view === 'news' && <>
-          <div className="section-toolbar"><div className="segmented" aria-label="Article input mode"><button aria-pressed={newsMode === 'stored'} disabled={!!busy} onClick={() => switchNewsMode('stored')}><Newspaper size={15} />Stored articles<span>{newsTotal}</span></button><button aria-pressed={newsMode === 'manual'} disabled={!!busy} onClick={() => switchNewsMode('manual')}><FileText size={15} />Write article</button></div><button className="button secondary" disabled={newsRefreshing} onClick={() => void fetchNews()}><RefreshCw size={15} className={newsRefreshing ? 'spin' : undefined} />Fetch live RSS</button></div>
+          <div className="section-toolbar"><div className="segmented" aria-label="Article input mode"><button aria-pressed={newsMode === 'stored'} disabled={!!busy} onClick={() => switchNewsMode('stored')}><Newspaper size={15} />Stored articles<span>{newsTotal}</span></button><button aria-pressed={newsMode === 'manual'} disabled={!!busy} onClick={() => switchNewsMode('manual')}><FileText size={15} />Write article</button></div><button className="button secondary" disabled={liveBusy} onClick={() => { void requestSourceRefresh('rss').catch(() => undefined); }}><RefreshCw size={15} className={newsRefreshing ? 'spin' : undefined} />Fetch live RSS</button></div>
           {rssStatus}
           <div className={`news-workspace ${newsMode === 'manual' ? 'manual-workspace' : ''}`}>
             {newsMode === 'stored' && <section className="panel article-library"><div className="panel-heading"><div><h2>RSS reading list</h2><p>{news.length} loaded{newsTotal > news.length ? ` of ${newsTotal}` : ''} · Newest publication dates first · Select an article to analyze</p></div></div><div className="entity-search"><Search size={16} /><input aria-label="Search articles" placeholder="Search headlines or sources…" value={articleSearch} onChange={event => setArticleSearch(event.target.value)} /></div><div className="article-list">{visibleArticles.map(item => <button className={`article-item ${article.article_id === item.article_id ? 'active' : ''}`} key={item.article_id} disabled={!!busy} aria-pressed={article.article_id === item.article_id} onClick={() => chooseArticle(item)}><span className="article-item-meta"><span className={`source-dot ${item.source_type}`} />{item.source}<span>{originLabel(item.source_type)}</span></span><strong>{item.title}</strong><span className="article-item-date">{dateLabel(item.published_at)}<ArrowUpRight size={13} /></span></button>)}{!visibleArticles.length && <EmptyState icon={Newspaper} title={articleSearch ? 'No matching articles' : 'No RSS articles available'}>{articleSearch ? 'Try another headline or publisher.' : 'Fetch live RSS to add publisher articles. Use Write article for separate manual input.'}</EmptyState>}</div></section>}
@@ -381,6 +375,8 @@ export default function App() {
           })))}</div></section>}
           <section className="panel signals-panel"><div className="panel-heading"><div><h2>RSS signals to review <span className="inline-count">{signals.length}</span></h2><p>Keyword evidence from fetched RSS articles. A mention does not confirm that a company is affected.</p></div><span className="badge amber">Unverified</span></div>{signals.length ? <div className="signal-list">{signalCards(signals)}</div> : <EmptyState icon={Radio} title="No RSS signals to review">RSS headlines remain available above even when no keywords are detected. Manual and test signals are not included here.</EmptyState>}</section>
         </>}
+
+        {view === 'evidence' && <SupplierEvidence status={liveStatus} statusUnavailable={!!issues.live} refreshBusy={liveBusy} queued={!!queuedRefresh.sec} onRequestRefresh={() => requestSourceRefresh('sec')} />}
 
         {view === 'links' && <div className="link-workspace"><section className="panel pair-panel"><div className="panel-heading"><div className="title-with-icon"><span className="heading-icon"><Link2 size={19} /></span><div><h2>Choose your companies</h2><p>Explore one pair at a time.</p></div></div><span className="badge violet">Experimental</span></div><form className="form-content" onSubmit={event => { event.preventDefault(); if (!selected || !target || selected === target) return; void run('Running link inference', async () => { const pair = { source_id: selected, target_id: target }; setPrediction(null); const result = await apiService.predictLink(pair); if (result.source_id !== pair.source_id || result.target_id !== pair.target_id || !Number.isFinite(result.link_score) || result.link_score < 0 || result.link_score > 1) throw new Error('The model returned an invalid result. Please try again.'); setPrediction(result); }); }}><div className="pair-visual" aria-hidden="true"><span><Building2 size={25} /></span><i /><Link2 size={18} /><i /><span><Building2 size={25} /></span></div><label>Source entity<select value={selected} disabled={!!busy || !graph.nodes.length} onChange={event => selectNode(event.target.value)}><option value="">Choose a company</option>{graph.nodes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><div className="pair-connector"><Link2 size={14} /><span>Compare with</span></div><label>Target entity<select value={target} disabled={!!busy || !graph.nodes.length} onChange={event => { if (operation.current) return; setTarget(event.target.value); setPrediction(null); }}><option value="">Choose another company</option>{graph.nodes.filter(item => item.id !== selected).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="button primary full" disabled={!!busy || !selected || !target || selected === target} type="submit"><Sparkles size={16} />Run link inference<ArrowRight size={16} /></button><p className="microcopy">The current model is symmetric: changing pair direction does not change the score.</p></form></section>
           <section className="panel score-panel"><div className="panel-heading"><div><h2>Link exploration</h2><p>{currentPrediction ? `${node?.name || selected} & ${targetNode?.name || target}` : 'Your result will appear here.'}</p></div><span className="badge neutral">Model score</span></div>{currentPrediction ? <div className="prediction-result" role="status"><span className="prediction-pair">{node?.name || selected} &amp; {targetNode?.name || target}</span><span className="eyebrow">EXPERIMENTAL LINK SCORE</span><strong>{currentPrediction.link_score.toFixed(4)}</strong><p>A model score for this pair, not a calibrated probability.</p><div className="score-track" aria-hidden="true"><div style={{ width: `${currentPrediction.link_score * 100}%` }} /></div><div className="score-scale"><span>0 · Lower model score</span><span>1 · Higher model score</span></div><div className="model-meta"><span><CheckCircle2 size={15} />Inference complete</span><strong>{currentPrediction.model.name}</strong></div><details className="technical-details"><summary>Model details & warnings</summary><code>{currentPrediction.model.version}</code>{currentPrediction.warnings.map(warning => <p key={warning}>{warning}</p>)}</details></div> : <EmptyState icon={Link2} title="A new connection to explore">Choose two companies and run inference. The score comes from the existing graph model.</EmptyState>}<div className="inference-note"><ShieldCheck size={19} /><div><strong>A link score is not a risk forecast.</strong><p>No validated company disruption-risk or delivery-delay model is connected. Use this result as experimental relationship evidence.</p></div></div></section><div className="link-context"><span><Layers3 size={17} /><strong>GraphSAGE</strong>Existing model</span><span><ShieldCheck size={17} /><strong>Uncalibrated</strong>Research use</span><span><ArrowDownRight size={17} /><strong>Symmetric</strong>Pair direction has no effect</span></div></div>}

@@ -16,6 +16,8 @@ Start the existing local stack:
 
 Open [backend API documentation](http://127.0.0.1:8010/docs). New routes are under `/api/v1/supplier-evidence`. This phase adds backend APIs; the current React research graph remains a separate view.
 
+The subsequent [continuous-monitoring integration](continuous_live_data.md) adds scheduled backend collection and a separate [Live supplier evidence dashboard](http://localhost:3000/#evidence). The research graph remains distinct. Direct filing APIs below remain available for explicit developer/reviewer requests.
+
 ## API endpoints
 
 All paths below follow `/api/v1/supplier-evidence`:

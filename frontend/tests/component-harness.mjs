@@ -184,6 +184,11 @@ export function httpFailure(status, detail) {
 }
 
 export const fixtures = {
+  monitor: {
+    enabled: true, leader_active: true, started_at: '2026-12-09T10:00:00Z', updated_at: '2026-12-09T10:01:00Z', running: false, pending_sources: [], warnings: [],
+    rss: { state: 'partial', interval_seconds: 300, last_attempt_at: '2026-12-09T10:00:00Z', last_success_at: '2026-12-09T10:00:01Z', next_check_at: '2026-12-09T10:05:01Z', counters: { feeds_successful: 1, feeds_failed: 1, total_fetched: 2, total_saved: 0, analyzed: 1, failed: 0, deferred: 0 }, errors: ['Synthetic unavailable feed'], warnings: [], issuers: [] },
+    sec: { state: 'success', interval_seconds: 900, last_attempt_at: '2026-12-09T10:00:00Z', last_success_at: '2026-12-09T10:00:02Z', next_check_at: '2026-12-09T10:15:02Z', counters: { filings_seen: 1, filings_imported: 1, filings_unchanged: 0 }, errors: [], warnings: [], issuers: [{ cik: '0000320193', company_name: 'Synthetic SEC QA Issuer', state: 'success', fetched_at: '2026-12-09T10:00:02Z', cached: false, filings_seen: 1, filings_imported: 1, filings_unchanged: 0, errors: [], warnings: [] }] },
+  },
   graph: {
     nodes: [
       { id: 'sampoq:ticker:AAPL', name: 'Apple', kind: 'COMPANY', country: null, source_dataset: 'sampoq', ml_available: true },
@@ -222,6 +227,11 @@ export async function mount({ hash = '#network', overrides = {}, graph = fixture
     else if (method === 'GET' && url.startsWith('/api/v1/graph?')) data = graph;
     else if (method === 'GET' && url.startsWith('/api/v1/news/signals')) data = signals;
     else if (method === 'GET' && url === '/api/v1/news/health') data = { status: 'ok', model_available: true };
+    else if (method === 'GET' && url === '/api/v1/live-data/status') data = fixtures.monitor;
+    else if (method === 'POST' && url.startsWith('/api/v1/live-data/refresh?source=')) data = { status: 'queued', sources: [url.split('source=')[1]], queued_at: '2026-12-09T10:02:00Z' };
+    else if (method === 'GET' && url === '/api/v1/supplier-evidence/graph?limit=100') data = { nodes: [], edges: [], generated_at: '2026-12-09T10:00:02Z', view: 'reviewed_sec_disclosures', warnings: ['Synthetic source-bound transport fixture; no risk forecast.'] };
+    else if (method === 'GET' && url === '/api/v1/supplier-evidence/filings?limit=20') data = { items: [], limit: 20, offset: 0 };
+    else if (method === 'GET' && url === '/api/v1/supplier-evidence/observations?limit=100') data = { items: [], limit: 100, offset: 0 };
     else if (method === 'GET' && url.startsWith('/api/v1/news?')) data = { items: news, total: news.length };
     else if (method === 'POST' && url.startsWith('/api/v1/news/analyze/')) data = analysis(news.find(article => url.endsWith(encodeURIComponent(article.article_id))) || fixtures.rss);
     else if (method === 'POST' && url === '/api/v1/news/analyze') data = analysis(body);

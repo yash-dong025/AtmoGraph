@@ -207,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         "ATMOGRAPH_PROCESSED_STORE_PATH": str(RUNTIME / "nlp/processed.json"),
         "ATMOGRAPH_LOG_DIR": str(RUNTIME / "nlp/logs"),
         "PYTHONUNBUFFERED": "1",
+        "LIVE_MONITOR_ENABLED": os.environ.get("LIVE_MONITOR_ENABLED", "true"),
     })
     processes, logs = [], []
 
@@ -240,14 +241,16 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("Stopping owned AtmoGraph processes…", flush=True)
     finally:
+        # Stop dependants first. Backend lifespan joins its monitor before
+        # Neo4j/NLP stop, allowing an in-flight source transaction to finish.
         for process in reversed(processes):
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)
-        for process in processes:
             try:
-                process.wait(timeout=15)
+                process.wait(timeout=600 if len(processes) > 2 and process is processes[2] else 15)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=15)
         for log in logs:
             log.close()
     return 0

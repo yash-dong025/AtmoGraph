@@ -144,6 +144,20 @@ def list_filings(limit: int = 20, offset: int = 0):
     return [json.loads(row["payload"]) for row in rows]
 
 
+def known_filing_pairs(ciks: list[str], accessions: list[str]) -> set[tuple[str, str]]:
+    """Check bounded discovery metadata without loading stored document text."""
+    if not ciks or not accessions:
+        return set()
+    if len(ciks) > 5 or len(accessions) > 15:
+        raise ValueError("Filing discovery lookup exceeds the monitor watchlist bound")
+    rows = db.query("""
+        MATCH (f:SECFiling)
+        WHERE f.cik IN $ciks AND f.accession IN $accessions
+        RETURN DISTINCT f.cik AS cik, f.accession AS accession
+    """, {"ciks": ciks, "accessions": accessions})
+    return {(row["cik"], row["accession"]) for row in rows}
+
+
 def _observation(payload, version=0, status="pending", reviews=None):
     return {**json.loads(payload), "version": version, "review_status": status,
             "reviews": [json.loads(review) for review in (reviews or [])]}

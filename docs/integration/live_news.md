@@ -5,10 +5,10 @@ The default dashboard now uses real articles fetched from configured public RSS 
 ## Current workflow
 
 1. Load stored RSS articles and RSS-derived signals immediately.
-2. Fetch configured publisher feeds on opening the workspace and every five minutes while the page is visible. The Fetch live RSS button requests an immediate refresh.
-3. Display the newly fetched RSS headline list before waiting for entity extraction. Publisher, original URL and publication date/time remain attached to each article.
-4. Analyze at most ten recent canonical stored RSS articles through the existing NLP/backend adapter. No raw text is relabeled as RSS.
-5. Reload RSS-derived keyword signals. A real article with no configured keyword produces no signal; it still remains visible as a real headline.
+2. The integrated backend monitor fetches configured publisher feeds at startup and every five minutes, including when the browser is closed. The Fetch live RSS button queues that same guarded backend job.
+3. The visible dashboard reads stored headlines and monitor status every 30 seconds. Publisher, original URL and publication date/time remain attached to each article. Source fetching is no longer triggered by automatic browser POST requests.
+4. The backend job analyzes at most ten recent canonical stored RSS articles through the existing NLP/backend adapter. No raw text is relabeled as RSS.
+5. Browser reads reload RSS-derived keyword signals. A real article with no configured keyword produces no signal; it still remains visible as a real headline. See [continuous source ownership and lifecycle](continuous_live_data.md).
 
 Manual and mock records are preserved. They are excluded from the default reading list, headline cards, counts, signal panels and map highlights. An explicit manual article analysis remains visible in its own submitted-article result. No destructive cleanup, relabeling or replacement of real publisher metadata is used.
 
@@ -28,7 +28,7 @@ Before any recent-analysis graph access, the returned article must exactly match
 
 ## Refresh, cache and failures
 
-The UI has a separate background refresh state, so RSS retrieval/analysis does not freeze company selection, graph traversal, inference or manual drafts. Per-request versions stop older article/signal reads overwriting newer data. An in-flight guard prevents duplicate refresh work within the page; polling pauses while hidden and timers are cleaned up on unmount.
+The UI has a separate background refresh state, so RSS retrieval/analysis does not freeze company selection, graph traversal, inference or manual drafts. Per-request versions stop older article/signal reads overwriting newer data. Browser read polling pauses while hidden and timers are cleaned up on unmount. The backend's single-leader queue prevents overlapping scheduled/dashboard refreshes and continues collecting without an open page. The older explicit ingestion/analysis APIs remain available for developer use.
 
 Freshness labels use the server's actual RSS check completion time and feed counters. A successful fetch with zero new articles can be entirely valid because the feed entries are duplicates. Zero successful feeds is a refresh failure, not evidence of fresh data. Previously cached headlines remain available with an explicit warning. Analysis failure does not hide successfully fetched headlines.
 

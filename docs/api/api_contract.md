@@ -338,7 +338,7 @@ The frontend interacts with the backend over HTTP JSON REST endpoints:
 
 ## Live RSS defaults
 
-The dashboard automatically fetches real RSS on opening and every five visible minutes. Headline cards are independent of keyword signal detection. Manual/mock records remain stored but are excluded from default news, signals, counts and map highlights. `GET /api/v1/news` accepts `source_type=rss|manual|mock|all`, `order=published_desc|ingested`, `limit` and `offset`; signals accept origin, limit and offset. Publication dates are not fabricated. See [live RSS workflow and error/cache semantics](../integration/live_news.md).
+The integrated backend automatically fetches real RSS at startup and every five minutes while it runs. Visible dashboard pages read stored headlines, signals and monitor status every 30 seconds. Headline cards are independent of keyword signal detection. Manual/mock records remain stored but are excluded from default news, signals, counts and map highlights. `GET /api/v1/news` accepts `source_type=rss|manual|mock|all`, `order=published_desc|ingested`, `limit` and `offset`; signals accept origin, limit and offset. Publication dates are not fabricated. See [live RSS workflow and error/cache semantics](../integration/live_news.md).
 
 ## SEC supplier evidence
 
@@ -359,3 +359,11 @@ The additive `/api/v1/supplier-evidence` API discovers SEC filings and stores ex
 Paths in the table follow `/api/v1/supplier-evidence`. Listing endpoints accept bounded `limit` and nonnegative `offset`. Relationship status is `reported_ongoing`, `announced_planned`, `terminated`, or `unknown`; review decisions are `approved`, `rejected`, or `revoked`. `reviewer_kind` is `human` or `agent`, with caller-asserted local attribution rather than authenticated identity. Unknown contract validity stays explicit. Planned or terminated assertions cannot become ongoing evidence edges merely because they were reviewed.
 
 Invalid request schemas return 422, missing evidence/entities 404, conflicts 409, source contract violations 502, and unavailable/unconfigured source or database access 503. External source failures never create substitute filings, relationships or fake scores. See [SEC setup, review workflow and limitations](../integration/sec_relationships.md).
+
+## Continuous source monitor
+
+`GET /api/v1/live-data/status` returns the local monitor's enabled/leader/running state, session start/update timestamps, pending sources, and separate `rss`/`sec` source states. Each source includes its interval, last attempt, last successful source check, next scheduled check, counters, sanitized errors and warnings. SEC status includes per-issuer source timestamps and cache labels. A source attempt or cached metadata read is not automatically a new successful source retrieval.
+
+Bodyless `POST /api/v1/live-data/refresh?source=rss|sec|all` queues the shared background job and returns 202 with `status="queued"`, `sources`, and `queued_at`. Busy/queued/follower requests return 409, invalid bodies/source parameters 422, and disabled/stopping or missing required source configuration 503. No source text, contact address, model parameters or arbitrary URLs are accepted.
+
+The integrated launcher enables server-owned RSS checks every 300 seconds and SEC checks every 900 seconds. Browser automatic polling performs GET requests; dashboard manual source checks use the shared queue. Explicit older ingestion/import APIs remain compatible developer interfaces. Source data collection does not create approved relationships. See [continuous operation and lifecycle limits](../integration/continuous_live_data.md).

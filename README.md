@@ -18,6 +18,8 @@ The next phase starts with [source-backed relationship evidence and risk feasibi
 
 [9 December validation](docs/integration/sec_relationships_validation.md) records actual SEC retrieval, two source-backed agent reviews, and the full test run. Announced/planned supply is retained separately from ongoing disclosures; no company-risk forecast is claimed.
 
+The integrated launcher now enables [continuous backend source monitoring](docs/integration/continuous_live_data.md): RSS every five minutes and SEC every fifteen minutes while the backend runs, even with the browser closed. Open [Live supplier evidence](http://localhost:3000/#evidence) for reviewed SEC relationships, source dates, watchlist checks and review gaps. Browser polling reads stored data; automatic collection never approves supplier claims or retrains the model.
+
 ---
 
 ## 1. System Architecture

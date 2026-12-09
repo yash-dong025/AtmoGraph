@@ -5,13 +5,21 @@ from fastapi.responses import JSONResponse
 from neo4j.exceptions import Neo4jError, DriverError
 from app.config import get_settings
 from app.database.neo4j_connection import db
-from app.api.routes import health, graph, explorer, integrations, news, supplier_evidence
+from app.api.routes import health, graph, explorer, integrations, news, supplier_evidence, live_data
+from app.services.live_data_monitor import monitor_from_settings
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
-    db.close()
+    monitor = monitor_from_settings(get_settings())
+    app.state.live_data_monitor = monitor
+    monitor.start()
+    try:
+        yield
+    finally:
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(monitor.stop)
+        db.close()
 
 
 settings = get_settings()
@@ -34,6 +42,7 @@ app.include_router(explorer.router)
 app.include_router(integrations.router)
 app.include_router(news.router)
 app.include_router(supplier_evidence.router)
+app.include_router(live_data.router)
 
 
 @app.exception_handler(Neo4jError)

@@ -197,6 +197,21 @@ def test_live_observation_listing_paginates_stable_order_and_complete_review_his
     assert len(approved["reviews"]) == 1
 
 
+def test_live_known_filing_pairs_returns_only_requested_identity_metadata(live_evidence):
+    f = live_evidence
+    repository, filing = f["repository"], f["filing"]
+    repository.store_filing(filing)
+    known = repository.known_filing_pairs([filing["cik"]], [filing["accession"], "0000320193-26-999999"])
+    assert known == {(filing["cik"], filing["accession"])}
+    assert repository.known_filing_pairs([], [filing["accession"]]) == set()
+    assert repository.known_filing_pairs([filing["cik"]], []) == set()
+    assert all(isinstance(pair, tuple) and len(pair) == 2 for pair in known)
+    with pytest.raises(ValueError):
+        repository.known_filing_pairs([str(number) for number in range(6)], [filing["accession"]])
+    with pytest.raises(ValueError):
+        repository.known_filing_pairs([filing["cik"]], [str(number) for number in range(16)])
+
+
 def test_live_tampered_observation_provenance_rejected_without_write(live_evidence):
     f = live_evidence
     f["repository"].store_filing(f["filing"])

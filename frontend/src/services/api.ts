@@ -8,7 +8,7 @@ import type {
   PredictionRecord,
   LinkPredictionRequest,
   LinkPredictionResponse,
-  HealthStatus,
+  HealthStatus, LiveDataStatus, LiveSource, QueuedLiveRefresh, SupplierEvidenceGraph, SECFiling, SupplierObservation, EvidencePage,
   NewsArticle, NewsAnalysis, NewsSignal, NewsIngestionResponse, RecentNewsAnalysisResponse,
 } from '../types/api';
 
@@ -23,6 +23,15 @@ const client = axios.create({
 });
 
 export const apiService = {
+  getLiveDataStatus: async (): Promise<LiveDataStatus> => (await client.get('/api/v1/live-data/status')).data,
+  requestLiveRefresh: async (source: LiveSource): Promise<QueuedLiveRefresh> =>
+    (await client.post(`/api/v1/live-data/refresh?source=${source}`)).data,
+  getSupplierEvidence: async (): Promise<SupplierEvidenceGraph> =>
+    (await client.get('/api/v1/supplier-evidence/graph?limit=100')).data,
+  getSECFilings: async (): Promise<EvidencePage<SECFiling>> =>
+    (await client.get('/api/v1/supplier-evidence/filings?limit=20')).data,
+  getSupplierObservations: async (): Promise<EvidencePage<SupplierObservation>> =>
+    (await client.get('/api/v1/supplier-evidence/observations?limit=100')).data,
   getNews: async (): Promise<{items: NewsArticle[]; total: number}> => {
     const { data } = await client.get<{items: NewsArticle[]; total: number}>('/api/v1/news?limit=200&source_type=rss&order=published_desc');
     const items = data.items.filter(article => article.source_type === 'rss');

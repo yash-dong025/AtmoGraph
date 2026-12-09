@@ -239,11 +239,12 @@ test('empty data and API errors remain explicit without fake inference results',
   } finally { await context.close(); }
 });
 
-test('RSS ingestion surfaces partial-feed counters and refreshes article list', async () => {
+test('shared RSS queue surfaces server partial-feed counters and refreshes article list', async () => {
   const context = await mount({ hash: '#news' });
   try {
     await click(button(context.renderer, 'Fetch live RSS'));
-    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 2);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/live-data/refresh?source=rss').length, 1);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 0);
     assert.ok(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length >= 2);
     assert.match(rendered(context.renderer), /1.*feed|feed.*1/i);
     assert.match(rendered(context.renderer), /unavailable|failed/i);
@@ -265,7 +266,7 @@ test('late initial health cannot replace a newer RSS article list with old resul
   const fresh = { ...fixtures.rss, article_id: 'rss:fresh-result', title: 'Fresh RSS list after ingestion' };
   const context = await mount({ hash: '#news', overrides: { 'GET /health': () => health.promise } });
   try {
-    assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 2);
+    assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 1);
     const fetch = button(context.renderer, 'Fetch live RSS');
     assert.ok(!fetch.props.disabled, 'RSS ingestion is independent of pending initial health');
     context.handlers['GET /api/v1/news?limit=200&source_type=rss&order=published_desc'] = { items: [fresh], total: 1 };
@@ -275,7 +276,8 @@ test('late initial health cannot replace a newer RSS article list with old resul
     await flush();
     assert.ok(button(context.renderer, /Fresh RSS list after ingestion/), 'Old initial refresh cannot overwrite newer articles');
     assert.equal(context.renderer.root.findAll(node => node.type === 'button' && /Apple announces product update/.test(text(node))).length, 0);
-    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 2);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/live-data/refresh?source=rss').length, 1);
+    assert.equal(posts(context).filter(call => call.url === '/api/v1/news/ingest').length, 0);
   } finally { health.resolve({ status: 'healthy', database: 'connected' }); await context.close(); }
 });
 
@@ -303,6 +305,7 @@ test('late initial article response cannot replace articles fetched after RSS in
     'GET /api/v1/news?limit=200&source_type=rss&order=published_desc': () => ++reads === 1 ? oldArticles.promise : { items: [fresh], total: 1 },
   } });
   try {
+    await click(button(context.renderer, 'Fetch live RSS'));
     assert.equal(context.calls.filter(call => call.url.startsWith('/api/v1/news?')).length, 2);
     assert.ok(button(context.renderer, /Newer RSS response must remain visible/));
     await act(async () => oldArticles.resolve({ items: [fixtures.rss], total: 1 }));
