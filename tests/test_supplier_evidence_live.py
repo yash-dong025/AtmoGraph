@@ -164,6 +164,39 @@ def test_live_filing_and_observation_are_idempotent_canonical_snapshots(live_evi
     assert own_relationships(f) == []
 
 
+def test_live_observation_listing_paginates_stable_order_and_complete_review_history(live_evidence):
+    """Exercise the actual aggregate Cypher, including its ordering scope."""
+    f = live_evidence
+    repository = f["repository"]
+    repository.store_filing(f["filing"])
+    claims = []
+    for number in range(3):
+        claim = f["observation"](scope=f"Synthetic pagination claim {number}")
+        claim["created_at"] = "2098-01-01T00:00:00+00:00" if number < 2 else "2097-01-01T00:00:00+00:00"
+        repository.store_observation(claim)
+        claims.append(claim)
+    repository.append_review(claims[0]["observation_id"], f["review"]())
+    repository.append_review(claims[0]["observation_id"], f["review"](1, "revoked"))
+    repository.append_review(claims[2]["observation_id"], f["review"]())
+    expected = sorted(claims[:2], key=lambda row: row["observation_id"]) + [claims[2]]
+
+    page = repository.list_observations(limit=3, offset=0)
+    assert [row["observation_id"] for row in page] == [row["observation_id"] for row in expected]
+    assert repository.list_observations(limit=1, offset=1) == [page[1]]
+    assert repository.list_observations(limit=1, offset=2) == [page[2]]
+    assert repository.list_observations(limit=3, offset=0) == page
+    by_id = {row["observation_id"]: row for row in page}
+    revoked = by_id[claims[0]["observation_id"]]
+    assert revoked["version"] == 2 and revoked["review_status"] == "revoked"
+    assert [entry["version"] for entry in revoked["reviews"]] == [1, 2]
+    assert [entry["decision"] for entry in revoked["reviews"]] == ["approved", "revoked"]
+    pending = by_id[claims[1]["observation_id"]]
+    assert pending["version"] == 0 and pending["review_status"] == "pending" and pending["reviews"] == []
+    approved = by_id[claims[2]["observation_id"]]
+    assert approved["version"] == 1 and approved["review_status"] == "approved"
+    assert len(approved["reviews"]) == 1
+
+
 def test_live_tampered_observation_provenance_rejected_without_write(live_evidence):
     f = live_evidence
     f["repository"].store_filing(f["filing"])

@@ -91,3 +91,5 @@ Use the project runner after starting the local stack:
 ```
 
 Mocked SEC boundary tests verify request construction, failures and caching. Opt-in real Neo4j tests use UUID-owned synthetic fixtures and clean up only those records. These tests are distinct from actual SEC HTTP retrieval and source review. The final validation report records which live requests were run and any external access limitations. No risk-model training is part of these checks.
+
+See [9 December live SEC and Neo4j validation](sec_relationships_validation.md) for actual successful source requests, two agent-reviewed observations, the repaired listing regression, full-suite results and remaining limits.

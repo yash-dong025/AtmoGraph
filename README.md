@@ -16,6 +16,8 @@ The next phase starts with [source-backed relationship evidence and risk feasibi
 
 [SEC filing integration](docs/integration/sec_relationships.md) adds on-demand filing discovery and an explicit Neo4j review workflow under `/api/v1/supplier-evidence`. Configure a real local `SEC_CONTACT_EMAIL` before source requests. Approved disclosures have a separate evidence graph API; the React research view and ML graph context remain unchanged.
 
+[9 December validation](docs/integration/sec_relationships_validation.md) records actual SEC retrieval, two source-backed agent reviews, and the full test run. Announced/planned supply is retained separately from ongoing disclosures; no company-risk forecast is claimed.
+
 ---
 
 ## 1. System Architecture

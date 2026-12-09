@@ -214,8 +214,9 @@ def list_observations(limit: int = 20, offset: int = 0):
         WITH o ORDER BY o.created_at DESC, o.id SKIP $offset LIMIT $limit
         OPTIONAL MATCH (o)-[:HAS_REVIEW]->(r:SupplierRelationshipReview)
         WITH o, r ORDER BY r.version
+        WITH o, collect(r.payload_json) AS reviews ORDER BY o.created_at DESC, o.id
         RETURN o.payload_json AS payload, o.version AS version, o.review_status AS status,
-               collect(r.payload_json) AS reviews ORDER BY o.created_at DESC, o.id
+               reviews
     """, {"limit": limit, "offset": offset})
     return [_observation(**row) for row in rows]
 
