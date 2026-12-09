@@ -367,3 +367,13 @@ Invalid request schemas return 422, missing evidence/entities 404, conflicts 409
 Bodyless `POST /api/v1/live-data/refresh?source=rss|sec|all` queues the shared background job and returns 202 with `status="queued"`, `sources`, and `queued_at`. Busy/queued/follower requests return 409, invalid bodies/source parameters 422, and disabled/stopping or missing required source configuration 503. No source text, contact address, model parameters or arbitrary URLs are accepted.
 
 The integrated launcher enables server-owned RSS checks every 300 seconds and SEC checks every 900 seconds. Browser automatic polling performs GET requests; dashboard manual source checks use the shared queue. Explicit older ingestion/import APIs remain compatible developer interfaces. Source data collection does not create approved relationships. See [continuous operation and lifecycle limits](../integration/continuous_live_data.md).
+
+## Canonical supplier expansion
+
+`POST /api/v1/supplier-evidence/entities/import` accepts strict `entity_id` and optional `expected_cik`. The server reads the existing named SAMPOQ identity and original ML node index; it does not accept caller-supplied names, country, risk values or new IDs. Existing compatible entities remain unchanged. New identities are marked `evidence_only=true` and excluded from the research graph before pagination. Response fields identify the canonical basis and whether a node was created.
+
+`GET /api/v1/supplier-evidence/filings/{filing_id}/passages/{passage_id}` reads a stored canonical passage linked to that filing. Missing or foreign passages return 404; caller evidence text is never accepted.
+
+SEC discovery accepts optional `forms` as a CSV list of supported form types, filtered before the existing limit. The five-company monitor uses a deduplicated pool of up to two recent general filings and one annual/quarterly filing; the existing three-document attempt limit and issuer rotation remain unchanged. This avoids suppressing manufacturing disclosures behind newer 8-Ks without unbounded retrieval.
+
+The pinned expansion CLI is GET-only by default and requires explicit attributed apply mode to prepare missing evidence and record reviewed assertions. It reports unknown persistence after lost write responses and never transfers rejected/revoked reviews. See [supplier expansion](../integration/supplier_expansion.md) and [risk/delay readiness](../integration/prediction_data_readiness.md). No risk/delay inference endpoint is added.

@@ -313,3 +313,31 @@ def test_stream_budget_rejects_a_response_that_arrives_after_deadline(sec, tmp_p
     monkeypatch.setattr(client, "_pace", lambda: None)
     with pytest.raises(sec.SECUpstreamError, match="time budget"):
         client.discover(CIK)
+
+
+def test_structural_form_filter_runs_before_limit_and_reuses_canonical_metadata_cache(sec, tmp_path):
+    payload = submissions()
+    forms = ["8-K", "8-K", "8-K", "10-Q", "10-K", "20-F"]
+    recent = payload["filings"]["recent"]
+    for key in recent:
+        recent[key] = [recent[key][0]] * len(forms)
+    recent["form"] = forms
+    recent["accessionNumber"] = [f"0000320193-26-{number:06d}" for number in range(1, len(forms) + 1)]
+    calls = []
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(200, json=payload)
+    client = make_client(sec, tmp_path, handler)
+    default = client.discover(CIK, 3)
+    assert [row["form"] for row in default["filings"]] == ["8-K", "8-K", "8-K"]
+    annual = client.discover(CIK, 1, forms="10-K,10-Q,20-F")
+    assert [row["form"] for row in annual["filings"]] == ["10-Q"]
+    assert annual["cached"] is True and len(calls) == 1
+    assert annual["fetched_at"] == default["fetched_at"]
+
+
+@pytest.mark.parametrize("forms", ["", "unsupported", "10-K,unsupported", "10-K/../../x", ["10-K"], True])
+def test_invalid_structural_form_filters_never_contact_sec(sec, tmp_path, forms):
+    client = make_client(sec, tmp_path, lambda request: pytest.fail("Invalid forms must fail before publisher HTTP"))
+    with pytest.raises((sec.SECInvalidInput, ValueError)):
+        client.discover(CIK, 1, forms=forms)

@@ -74,7 +74,10 @@ def delete_relation(source_id: str, target_id: str, kind: str):
 
 
 def graph_export(limit: int = 500):
-    nodes = db.query("MATCH (n:Entity) RETURN properties(n) AS node ORDER BY n.id LIMIT $limit", {"limit": limit})
+    nodes = db.query("""
+        MATCH (n:Entity) WHERE coalesce(n.evidence_only,false)=false
+        RETURN properties(n) AS node ORDER BY n.id LIMIT $limit
+    """, {"limit": limit})
     ids = [x["node"]["id"] for x in nodes]
     edges = db.query("""
         MATCH (a:Entity)-[r]->(b:Entity)

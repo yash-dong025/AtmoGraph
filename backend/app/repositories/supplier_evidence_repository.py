@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
+import uuid
 
 from app.database.neo4j_connection import db
 
@@ -31,6 +33,48 @@ def _json(value):
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def import_evidence_entity(canonical: dict):
+    """Adopt one canonical identity without mutating existing research entities."""
+    token = uuid.uuid4().hex
+
+    def normalized(value):
+        return " ".join(value.casefold().split())
+
+    def write(tx):
+        row = tx.run("""
+            MERGE (e:Entity {id:$id})
+            ON CREATE SET e._identity_import_token=$token
+            SET e.id=e.id
+            RETURN properties(e) AS entity
+        """, id=canonical["id"], token=token).single()
+        entity = row["entity"]
+        created = entity.get("_identity_import_token") == token
+        if created:
+            result = tx.run("""
+                MATCH (e:Entity {id:$id})
+                SET e=$entity
+                RETURN properties(e) AS entity
+            """, id=canonical["id"], entity=canonical).single()
+            return {"entity": result["entity"], "created": True}
+        aliases = {normalized(value) for value in canonical["aliases"]}
+        old_name = entity.get("name")
+        if (not isinstance(old_name, str) or normalized(old_name) not in aliases
+                or entity.get("kind") != "COMPANY" or entity.get("source_dataset") != "sampoq"):
+            raise EvidenceConflict("Existing graph entity conflicts with the canonical SAMPOQ identity")
+        old_aliases = entity.get("aliases")
+        if old_aliases is not None and (not isinstance(old_aliases, list) or any(
+                not isinstance(value, str) or normalized(value) not in aliases for value in old_aliases)):
+            raise EvidenceConflict("Existing graph aliases conflict with the canonical company identity")
+        old_cik = entity.get("cik")
+        if old_cik is not None and old_cik != "":
+            if (not isinstance(old_cik, str) or not re.fullmatch(r"[0-9]{1,10}", old_cik)
+                    or int(old_cik) == 0 or old_cik.zfill(10) != canonical.get("cik")):
+                raise EvidenceConflict("Existing graph CIK conflicts with the canonical company identity")
+        return {"entity": entity, "created": False}
+
+    return db.write_transaction(write)
 
 
 def _stable_filing(record):

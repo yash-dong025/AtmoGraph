@@ -12,7 +12,7 @@ Start the project with:
 
 The integrated launcher enables the lifespan-owned monitor. It checks RSS on startup and every five minutes, and SEC on startup and every fifteen minutes. Checks continue while the backend runs, including when the dashboard is hidden or closed. Stopping the backend stops the monitor. This is periodic polling, not an always-hosted service or a guarantee that publishers disclose new information every interval.
 
-The default SEC watchlist is Apple (`320193`), Broadcom (`1730168`) and TSMC (`1046179`). SEC requests reuse the identified client, fixed source URLs, response bounds, cache semantics and shared request pacing described in [SEC integration](sec_relationships.md). A real `SEC_CONTACT_EMAIL` remains required. Missing SEC contact disables SEC checks while RSS continues.
+The default SEC watchlist is Apple (`320193`), Broadcom (`1730168`), TSMC (`1046179`), NVIDIA (`1045810`) and AMD (`2488`). SEC requests reuse the identified client, fixed source URLs, response bounds, cache semantics and shared request pacing described in [SEC integration](sec_relationships.md). A real `SEC_CONTACT_EMAIL` remains required. Missing SEC contact disables SEC checks while RSS continues.
 
 RSS checks fetch actual publisher feeds and then analyze a bounded recent batch through the existing NLP/backend adapter. Headlines can exist without disruption keywords. Signals remain unverified news evidence and do not become company-risk predictions.
 
@@ -37,7 +37,7 @@ The integrated launcher enables the monitor by default. Standalone backend start
 | `LIVE_MONITOR_ENABLED` | Standalone default `false`; integrated launcher default `true`. |
 | `LIVE_RSS_INTERVAL_SECONDS` | `300`; supported range 60–86,400 seconds. |
 | `LIVE_SEC_INTERVAL_SECONDS` | `900`; supported range 300–86,400 seconds. |
-| `LIVE_SEC_CIKS` | `320193,1730168,1046179`; 1–5 unique nonzero CIKs. |
+| `LIVE_SEC_CIKS` | `320193,1730168,1046179,1045810,2488`; 1–5 unique nonzero CIKs. |
 | `SEC_CONTACT_EMAIL` | Real local contact, retained outside Git. |
 
 Restart the backend after changing configuration. Configuration intervals describe scheduling after a completed attempt. A slow source operation can delay later work; missed intervals are not replayed in a burst.

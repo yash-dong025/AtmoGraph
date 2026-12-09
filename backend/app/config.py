@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     LIVE_MONITOR_ENABLED: bool = False
     LIVE_RSS_INTERVAL_SECONDS: int = Field(default=300, ge=60, le=86400)
     LIVE_SEC_INTERVAL_SECONDS: int = Field(default=900, ge=300, le=86400)
-    LIVE_SEC_CIKS: str = "320193,1730168,1046179"
+    LIVE_SEC_CIKS: str = "320193,1730168,1046179,1045810,2488"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

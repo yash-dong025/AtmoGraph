@@ -37,6 +37,20 @@ class PassageSearch(EvidenceRequest):
     limit: int = Field(default=10, strict=True, ge=1, le=20)
 
 
+class EvidenceEntityImportRequest(EvidenceRequest):
+    entity_id: str = Field(strict=True, pattern=r"^sampoq:[A-Za-z0-9_.:-]{1,193}$", max_length=200)
+    expected_cik: str | None = Field(default=None, strict=True, pattern=r"^[0-9]{1,10}$")
+
+    @field_validator("expected_cik")
+    @classmethod
+    def normalize_expected_cik(cls, value):
+        if value is not None:
+            if int(value) == 0:
+                raise ValueError("Expected CIK must be a nonzero SEC identifier")
+            return value.zfill(10)
+        return None
+
+
 class ObservationCreate(EvidenceRequest):
     filing_id: str = Field(strict=True, pattern=r"^secfiling_[0-9a-f]{64}$")
     passage_id: str = Field(strict=True, pattern=r"^secpass_[0-9a-f]{64}$")
@@ -100,6 +114,26 @@ class SecStatusResponse(EvidenceOutput):
     source: Literal["SEC EDGAR"]
     automatic_approval: Literal[False]
     message: str
+
+
+class ImportedEvidenceEntity(EvidenceOutput):
+    id: str
+    name: str
+    kind: str
+    country: str | None = None
+    city: str | None = None
+    aliases: list[str] | None = None
+    source_dataset: str
+    cik: str | None = None
+    ml_available: bool | None = None
+    evidence_only: bool | None = None
+
+
+class EvidenceEntityImportResponse(EvidenceOutput):
+    entity: ImportedEvidenceEntity
+    created: bool
+    identity_basis: Literal["canonical_named_sampoq_and_training_index"]
+    warnings: list[str]
 
 
 class FilingMetadata(EvidenceOutput):

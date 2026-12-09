@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "prepared_at": "2026-12-09T08:50:46Z",
+  "review_basis": "Root and independent source research reviewed the actual SEC manufacturing disclosures. Each claim is pinned to one source version and canonical passage; future sources require separate review.",
+  "sources": [
+    {
+      "key": "nvda",
+      "cik": "0001045810",
+      "accession": "0001045810-26-000021",
+      "primary_document": "nvda-20260125.htm",
+      "filing_id": "secfiling_fec9dc90a6bc513159f408cccd29fb94985ba8d9da9ee4f8b498c00bcb59ec0e",
+      "content_sha256": "13b5fdb8dc06f092e82f6912a546e3986dc278abc48c61e470689f840232ac21",
+      "text_sha256": "5054b06361ac95a5d157fb6ecfda6a852ab525085aa536df2f3b7d3fc05afc76",
+      "filing_date": "2026-02-25",
+      "report_date": "2026-01-25",
+      "acceptance_datetime": "2026-02-25T21:42:19+00:00",
+      "company_name": "NVIDIA CORP"
+    },
+    {
+      "key": "amd",
+      "cik": "0000002488",
+      "accession": "0000002488-26-000191",
+      "primary_document": "amd-20260926.htm",
+      "filing_id": "secfiling_0cd502b3c6c738e817ac86d0ba3e373a1f6b3b2798e573fb46192a20237e4082",
+      "content_sha256": "f8dab3ec33c7ac1d33ecb9ae44e21b4e4ba82b3bd397b3e2efbfb9428f5ffff7",
+      "text_sha256": "e5849a674ef8f373e691ba5163476b42a37c83bc4c197842aedd469421dbd8a9",
+      "filing_date": "2026-11-04",
+      "report_date": "2026-09-26",
+      "acceptance_datetime": "2026-11-03T23:00:17+00:00",
+      "company_name": "ADVANCED MICRO DEVICES INC"
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "sampoq:ticker:005930",
+      "expected_cik": null,
+      "canonical_name": "Samsung Electronics Co., Ltd."
+    },
+    {
+      "entity_id": "sampoq:ticker:AMD",
+      "expected_cik": "0000002488",
+      "canonical_name": "ADVANCED MICRO DEVICES INC"
+    },
+    {
+      "entity_id": "sampoq:ticker:GFS",
+      "expected_cik": null,
+      "canonical_name": "GlobalFoundries"
+    },
+    {
+      "entity_id": "sampoq:ticker:MU",
+      "expected_cik": null,
+      "canonical_name": "Micron Technology, Inc."
+    },
+    {
+      "entity_id": "sampoq:ticker:NVDA",
+      "expected_cik": "0001045810",
+      "canonical_name": "NVIDIA"
+    },
+    {
+      "entity_id": "sampoq:ticker:SKHY",
+      "expected_cik": null,
+      "canonical_name": "SK Hynix Inc."
+    },
+    {
+      "entity_id": "sampoq:ticker:TSM",
+      "expected_cik": null,
+      "canonical_name": "Taiwan Semiconductor Manufacturing Company"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "tsmc_nvda",
+      "source_key": "nvda",
+      "passage_id": "secpass_6b16fc58f29205e27456f6bbbf2d3fa9d70f4d17f5c73065ba6cc8487741d804",
+      "start_char": 36944,
+      "end_char": 38444,
+      "passage_sha256": "ea8e5de5e194f967ceb4c4e62b9a3d0738cb804559c4eec19e2a7d99189e309b",
+      "anchors": [
+        "We utilize foundries",
+        "TSMC"
+      ],
+      "supplier_entity_id": "sampoq:ticker:TSM",
+      "customer_entity_id": "sampoq:ticker:NVDA",
+      "supplier_name": "Taiwan Semiconductor Manufacturing Company Limited",
+      "customer_name": "NVIDIA CORP",
+      "relationship_status": "reported_ongoing",
+      "scope": "NVIDIA reports TSMC wafer manufacturing; supplier concentration and quantities remain unspecified.",
+      "valid_from": null,
+      "valid_to": null,
+      "identity_notes": "Source names match explicit aliases of canonical named SAMPOQ entities; customer identity also matches its filing CIK.",
+      "review_reason": "Reviewed the pinned manufacturing disclosure and supplier-to-customer direction; no current shipment guarantee is inferred.",
+      "search_term": "Taiwan Semiconductor"
+    },
+    {
+      "case_id": "samsung_nvda",
+      "source_key": "nvda",
+      "passage_id": "secpass_6b16fc58f29205e27456f6bbbf2d3fa9d70f4d17f5c73065ba6cc8487741d804",
+      "start_char": 36944,
+      "end_char": 38444,
+      "passage_sha256": "ea8e5de5e194f967ceb4c4e62b9a3d0738cb804559c4eec19e2a7d99189e309b",
+      "anchors": [
+        "We utilize foundries",
+        "Samsung"
+      ],
+      "supplier_entity_id": "sampoq:ticker:005930",
+      "customer_entity_id": "sampoq:ticker:NVDA",
+      "supplier_name": "Samsung Electronics Co., Ltd.",
+      "customer_name": "NVIDIA CORP",
+      "relationship_status": "reported_ongoing",
+      "scope": "NVIDIA identifies Samsung for wafer fabrication and memory procurement; allocation amounts remain undisclosed.",
+      "valid_from": null,
+      "valid_to": null,
+      "identity_notes": "Source names match explicit aliases of canonical named SAMPOQ entities; customer identity also matches its filing CIK.",
+      "review_reason": "Reviewed the pinned manufacturing disclosure and supplier-to-customer direction; no current shipment guarantee is inferred.",
+      "search_term": "Taiwan Semiconductor"
+    },
+    {
+      "case_id": "micron_nvda",
+      "source_key": "nvda",
+      "passage_id": "secpass_6b16fc58f29205e27456f6bbbf2d3fa9d70f4d17f5c73065ba6cc8487741d804",
+      "start_char": 36944,
+      "end_char": 38444,
+      "passage_sha256": "ea8e5de5e194f967ceb4c4e62b9a3d0738cb804559c4eec19e2a7d99189e309b",
+      "anchors": [
+        "We purchase memory",
+        "Micron Technology"
+      ],
+      "supplier_entity_id": "sampoq:ticker:MU",
+      "customer_entity_id": "sampoq:ticker:NVDA",
+      "supplier_name": "Micron Technology, Inc.",
+      "customer_name": "NVIDIA CORP",
+      "relationship_status": "reported_ongoing",
+      "scope": "NVIDIA identifies Micron as a memory supplier; contractual volumes remain unspecified.",
+      "valid_from": null,
+      "valid_to": null,
+      "identity_notes": "Source names match explicit aliases of canonical named SAMPOQ entities; customer identity also matches its filing CIK.",
+      "review_reason": "Reviewed the pinned manufacturing disclosure and supplier-to-customer direction; no current shipment guarantee is inferred.",
+      "search_term": "Taiwan Semiconductor"
+    },
+    {
+      "case_id": "skhynix_nvda",
+      "source_key": "nvda",
+      "passage_id": "secpass_6b16fc58f29205e27456f6bbbf2d3fa9d70f4d17f5c73065ba6cc8487741d804",
+      "start_char": 36944,
+      "end_char": 38444,
+      "passage_sha256": "ea8e5de5e194f967ceb4c4e62b9a3d0738cb804559c4eec19e2a7d99189e309b",
+      "anchors": [
+        "We purchase memory",
+        "SK Hynix"
+      ],
+      "supplier_entity_id": "sampoq:ticker:SKHY",
+      "customer_entity_id": "sampoq:ticker:NVDA",
+      "supplier_name": "SK Hynix Inc.",
+      "customer_name": "NVIDIA CORP",
+      "relationship_status": "reported_ongoing",
+      "scope": "NVIDIA identifies SK Hynix for memory procurement; allocation amounts remain undisclosed.",
+      "valid_from": null,
+      "valid_to": null,
+      "identity_notes": "Source names match explicit aliases of canonical named SAMPOQ entities; customer identity also matches its filing CIK.",
+      "review_reason": "Reviewed the pinned manufacturing disclosure and supplier-to-customer direction; no current shipment guarantee is inferred.",
+      "search_term": "Taiwan Semiconductor"
+    },
+    {
+      "case_id": "tsmc_amd",
+      "source_key": "amd",
+      "passage_id": "secpass_eab069256fb0417de9b7934c93cc6cae1ce071f6b6e1852e2d2e7b2c5faef50f",
+      "start_char": 131785,
+      "end_char": 133285,
+      "passage_sha256": "119352b4c6a3e213def892fcb6b2c8286bac921d415b30a856f51f61ea546a3a",
+      "anchors": [
+        "7 nanometer",
+        "TSMC"
+      ],
+      "supplier_entity_id": "sampoq:ticker:TSM",
+      "customer_entity_id": "sampoq:ticker:AMD",
+      "supplier_name": "Taiwan Semiconductor Manufacturing Company Limited",
+      "customer_name": "ADVANCED MICRO DEVICES INC",
+      "relationship_status": "reported_ongoing",
+      "scope": "AMD attributes microprocessor and GPU wafers at nodes of 7 nm or smaller to TSMC.",
+      "valid_from": null,
+      "valid_to": null,
+      "identity_notes": "Source names match explicit aliases of canonical named SAMPOQ entities; customer identity also matches its filing CIK.",
+      "review_reason": "Reviewed the pinned manufacturing disclosure and supplier-to-customer direction; no current shipment guarantee is inferred.",
+      "search_term": "Taiwan Semiconductor"
+    },
+    {
+      "case_id": "gfs_amd",
+      "source_key": "amd",
+      "passage_id": "secpass_eab069256fb0417de9b7934c93cc6cae1ce071f6b6e1852e2d2e7b2c5faef50f",
+      "start_char": 131785,
+      "end_char": 133285,
+      "passage_sha256": "119352b4c6a3e213def892fcb6b2c8286bac921d415b30a856f51f61ea546a3a",
+      "anchors": [
+        "GLOBALFOUNDRIES",
+        "larger than 7 nm"
+      ],
+      "supplier_entity_id": "sampoq:ticker:GFS",
+      "customer_entity_id": "sampoq:ticker:AMD",
+      "supplier_name": "GLOBALFOUNDRIES Inc.",
+      "customer_name": "ADVANCED MICRO DEVICES INC",
+      "relationship_status": "reported_ongoing",
+      "scope": "AMD identifies GlobalFoundries as its primary source for microprocessor and GPU wafers above 7 nm.",
+      "valid_from": null,
+      "valid_to": null,
+      "identity_notes": "Source names match explicit aliases of canonical named SAMPOQ entities; customer identity also matches its filing CIK.",
+      "review_reason": "Reviewed the pinned manufacturing disclosure and supplier-to-customer direction; no current shipment guarantee is inferred.",
+      "search_term": "Taiwan Semiconductor"
+    }
+  ]
+}

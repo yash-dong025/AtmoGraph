@@ -67,6 +67,18 @@ def _accession(value: str) -> str:
     return value
 
 
+def _forms(value: str | None) -> frozenset[str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 100:
+        raise SECInvalidInput("SEC forms must be a CSV list of at most 10 supported form types")
+    forms = [form.strip() for form in value.split(",")]
+    if (not 1 <= len(forms) <= 10 or len(set(forms)) != len(forms)
+            or any(form not in SUPPORTED_FORMS for form in forms)):
+        raise SECInvalidInput("SEC forms must be distinct supported filing types")
+    return frozenset(forms)
+
+
 def _document_name(value: object) -> str:
     if (not isinstance(value, str) or len(value) > 200 or ".." in value
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:html|htm)", value, re.IGNORECASE)):
@@ -380,13 +392,17 @@ class SECClient:
             self._submissions.popitem(last=False)
         return deepcopy(result), False
 
-    def discover(self, cik: str, limit: int = 3) -> dict:
+    def discover(self, cik: str, limit: int = 3, forms: str | None = None) -> dict:
         cik = _cik(cik)
+        selected_forms = _forms(forms)
         if type(limit) is not int or not 1 <= limit <= 3:
             raise SECInvalidInput("SEC discovery limit must be between 1 and 3")
         with self._lock:
             result, cached = self._metadata(cik)
-            result["filings"] = result["filings"][:limit]
+            filings = result["filings"]
+            if selected_forms is not None:
+                filings = [row for row in filings if row["form"] in selected_forms]
+            result["filings"] = filings[:limit]
             result["cached"] = cached
             return result
 
@@ -441,8 +457,11 @@ def get_sec_client() -> SECClient:
     return SECClient(getattr(get_settings(), "SEC_CONTACT_EMAIL", ""))
 
 
-def discover(cik: str, limit: int = 3) -> dict:
-    return get_sec_client().discover(cik, limit)
+def discover(cik: str, limit: int = 3, forms: str | None = None) -> dict:
+    _forms(forms)
+    if forms is None:
+        return get_sec_client().discover(cik, limit)
+    return get_sec_client().discover(cik, limit, forms=forms)
 
 
 def get_filing(cik: str, accession: str) -> dict:

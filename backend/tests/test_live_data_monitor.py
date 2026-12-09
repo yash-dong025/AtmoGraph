@@ -293,11 +293,12 @@ def test_refresh_sec_preserves_partial_issuer_failures_and_never_reviews_relatio
     from app.repositories import supplier_evidence_repository as repository
     ciks = ["0000000001", "0000000002", "0000000003"]
     calls = []
-    def discover(cik, limit):
+    def discover(cik, limit, forms=None):
         if cik == ciks[1]:
             raise RuntimeError("Private upstream details")
+        rows = [{"cik": cik, "accession": f"{int(cik):010d}-26-00000{i}", "form": "10-Q" if i == 2 else "8-K"} for i in range(3)]
         return {"cik": cik, "company_name": "Synthetic Issuer", "fetched_at": "2026-12-09T12:00:00Z", "cached": False,
-                "filings": [{"cik": cik, "accession": f"{int(cik):010d}-26-00000{i}"} for i in range(3)]}
+                "filings": rows[2:] if forms else rows[:limit]}
     monkeypatch.setattr(sec_client, "discover", discover)
     monkeypatch.setattr(repository, "known_filing_pairs", lambda *args: set())
     monkeypatch.setattr(service, "import_filing", lambda payload: calls.append(payload) or {"fetch_cached": False})
@@ -315,7 +316,7 @@ def test_sec_cached_metadata_does_not_claim_fresh_publisher_check(monkeypatch):
     from app.services import sec_client, supplier_evidence_service as service
     from app.repositories import supplier_evidence_repository as repository
     cik, accession = "0000000001", "0000000001-26-000001"
-    monkeypatch.setattr(sec_client, "discover", lambda *args: {"cik": cik, "company_name": "Synthetic Issuer", "fetched_at": "2026-12-09T10:00:00Z", "cached": True, "filings": [{"cik": cik, "accession": accession}]})
+    monkeypatch.setattr(sec_client, "discover", lambda *args, **kwargs: {"cik": cik, "company_name": "Synthetic Issuer", "fetched_at": "2026-12-09T10:00:00Z", "cached": True, "filings": [{"cik": cik, "accession": accession, "form": "10-Q"}]})
     monkeypatch.setattr(repository, "known_filing_pairs", lambda *args: {(cik, accession)})
     monkeypatch.setattr(service, "import_filing", lambda payload: {"fetch_cached": True})
     result = monitor_module.refresh_sec([cik])
@@ -331,8 +332,8 @@ def test_sec_document_attempts_remain_bounded_when_every_import_fails(monkeypatc
     from app.repositories import supplier_evidence_repository as repository
     ciks = [f"{value:010d}" for value in range(1, 6)]
     calls = []
-    monkeypatch.setattr(sec_client, "discover", lambda cik, limit: {"cik": cik, "company_name": "Synthetic Issuer", "fetched_at": "2026-12-09T10:00:00Z", "cached": False,
-        "filings": [{"cik": cik, "accession": f"{int(cik):010d}-26-000001"}]})
+    monkeypatch.setattr(sec_client, "discover", lambda cik, limit, **kwargs: {"cik": cik, "company_name": "Synthetic Issuer", "fetched_at": "2026-12-09T10:00:00Z", "cached": False,
+        "filings": [{"cik": cik, "accession": f"{int(cik):010d}-26-000001", "form": "10-Q"}]})
     monkeypatch.setattr(repository, "known_filing_pairs", lambda *args: set())
     def fail(payload):
         calls.append(payload)
@@ -371,3 +372,31 @@ def test_monitor_lock_symlink_never_mutates_unrelated_file(tmp_path):
         assert target.read_text() == "Preserve unrelated file"
     finally:
         monitor.stop()
+
+
+def test_monitor_prefers_unseen_structural_filing_when_recent_events_are_all_eight_k(monkeypatch):
+    from app.services import sec_client, supplier_evidence_service as service
+    from app.repositories import supplier_evidence_repository as repository
+    cik = '0001045810'
+    structural = {'cik': cik, 'accession': '0001045810-26-000010', 'form': '10-Q'}
+    recent = [{'cik': cik, 'accession': f'0001045810-26-00000{i}', 'form': '8-K'} for i in [1, 2]]
+    discoveries, imports = [], []
+    def discover(requested_cik, limit, forms=None):
+        discoveries.append((requested_cik, limit, forms))
+        return {'cik': cik, 'company_name': 'Synthetic NVIDIA fixture', 'fetched_at': '2026-12-09T10:00:00Z', 'cached': False,
+                'filings': [structural] if forms is not None else recent[:limit]}
+    monkeypatch.setattr(sec_client, 'discover', discover)
+    monkeypatch.setattr(repository, 'known_filing_pairs', lambda *args: set())
+    monkeypatch.setattr(service, 'import_filing', lambda payload: imports.append(payload) or {'fetch_cached': False})
+    result = monitor_module.refresh_sec([cik])
+    assert any(forms and {'10-K', '10-Q', '20-F'} <= set(forms.split(',')) for _, _, forms in discoveries)
+    assert len(imports) == 1
+    assert imports[0]['accession'] == structural['accession']
+    assert result['counters']['filing_attempts'] == 1
+
+
+def test_default_watchlist_includes_five_explicit_registrants_without_name_guessing():
+    from app.config import Settings
+    settings = Settings(_env_file=None)
+    ciks = {value.zfill(10) for value in settings.LIVE_SEC_CIKS.split(',')}
+    assert ciks == {'0000320193', '0001730168', '0001046179', '0001045810', '0000002488'}

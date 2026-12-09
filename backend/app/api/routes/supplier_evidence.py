@@ -2,9 +2,10 @@
 from fastapi import APIRouter, Path, Query
 
 from app.models.supplier_evidence_models import (
-    DiscoveryResponse, EvidenceGraphResponse, EvidencePage, FilingResponse,
+    DiscoveryResponse, EvidenceEntityImportRequest, EvidenceEntityImportResponse,
+    EvidenceGraphResponse, EvidencePage, FilingResponse,
     ImportedFilingResponse, ObservationCreate, ObservationResponse, PassageSearch,
-    PassageSearchResponse, RelationshipsResponse, ReviewCreate, SecImportRequest,
+    PassageResponse, PassageSearchResponse, RelationshipsResponse, ReviewCreate, SecImportRequest,
     SecStatusResponse,
 )
 from app.services import supplier_evidence_service as service
@@ -17,9 +18,15 @@ def sec_status():
     return service.sec_status()
 
 
+@router.post("/entities/import", response_model=EvidenceEntityImportResponse)
+def import_evidence_entity(payload: EvidenceEntityImportRequest):
+    return service.import_evidence_entity(payload.model_dump(mode="json"))
+
+
 @router.get("/sec/companies/{cik}/filings", response_model=DiscoveryResponse)
-def discover_filings(cik: str = Path(pattern=r"^[0-9]{1,10}$"), limit: int = Query(3, ge=1, le=3)):
-    return service.discover_filings(cik, limit)
+def discover_filings(cik: str = Path(pattern=r"^[0-9]{1,10}$"), limit: int = Query(3, ge=1, le=3),
+                     forms: str | None = Query(None, max_length=100)):
+    return service.discover_filings(cik, limit, forms)
 
 
 @router.post("/sec/filings/import", response_model=ImportedFilingResponse)
@@ -40,6 +47,12 @@ def get_filing(filing_id: str = Path(pattern=r"^secfiling_[0-9a-f]{64}$")):
 @router.post("/filings/{filing_id}/passages/search", response_model=PassageSearchResponse)
 def search_passages(payload: PassageSearch, filing_id: str = Path(pattern=r"^secfiling_[0-9a-f]{64}$")):
     return service.search_passages(filing_id, payload.model_dump(mode="json"))
+
+
+@router.get("/filings/{filing_id}/passages/{passage_id}", response_model=PassageResponse)
+def get_passage(filing_id: str = Path(pattern=r"^secfiling_[0-9a-f]{64}$"),
+                passage_id: str = Path(pattern=r"^secpass_[0-9a-f]{64}$")):
+    return service.get_passage(filing_id, passage_id)
 
 
 @router.post("/observations", response_model=ObservationResponse)

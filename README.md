@@ -20,6 +20,8 @@ The next phase starts with [source-backed relationship evidence and risk feasibi
 
 The integrated launcher now enables [continuous backend source monitoring](docs/integration/continuous_live_data.md): RSS every five minutes and SEC every fifteen minutes while the backend runs, even with the browser closed. Open [Live supplier evidence](http://localhost:3000/#evidence) for reviewed SEC relationships, source dates, watchlist checks and review gaps. Browser polling reads stored data; automatic collection never approves supplier claims or retrains the model.
 
+[Reviewed supplier expansion](docs/integration/supplier_expansion.md) adds NVIDIA/AMD source coverage and six pinned SEC-backed assertions. A separate [readiness audit](docs/integration/prediction_data_readiness.md) documents why proper risk/delay forecasts still need verified outcomes; no fabricated scores or unnecessary training are used.
+
 ---
 
 ## 1. System Architecture

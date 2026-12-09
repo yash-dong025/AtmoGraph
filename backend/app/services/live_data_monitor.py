@@ -20,6 +20,7 @@ from fastapi import HTTPException
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE_NAMES = ("rss", "sec")
+STRUCTURAL_SEC_FORMS = "10-K,10-K/A,10-Q,10-Q/A,20-F,20-F/A"
 
 
 def _timestamp(value):
@@ -93,10 +94,27 @@ def refresh_sec(ciks, *, stopping=lambda: False):
                   "errors": [], "warnings": []}
         counters["issuers_checked"] += 1
         try:
-            discovery = sec_client.discover(cik, 3)
-            if (not isinstance(discovery, dict) or discovery.get("cik") != cik
-                    or not isinstance(discovery.get("filings"), list) or len(discovery["filings"]) > 3):
-                raise ValueError("Invalid SEC discovery")
+            recent = sec_client.discover(cik, 2)
+            structural = sec_client.discover(cik, 1, forms=STRUCTURAL_SEC_FORMS)
+            for discovery, maximum in ((recent, 2), (structural, 1)):
+                if (not isinstance(discovery, dict) or discovery.get("cik") != cik
+                        or not isinstance(discovery.get("filings"), list) or len(discovery["filings"]) > maximum):
+                    raise ValueError("Invalid SEC discovery")
+            if recent.get("company_name") != structural.get("company_name"):
+                raise ValueError("SEC discovery changed issuer identity")
+            # Both views filter the same bounded submissions cache before their
+            # individual limits. Annual/quarterly filings remain discoverable
+            # when several more recent current reports occupy the general list.
+            filings = []
+            seen = set()
+            for row in [*recent["filings"], *structural["filings"]]:
+                identity = (row["cik"], row["accession"])
+                if identity not in seen:
+                    filings.append(row)
+                    seen.add(identity)
+            fetched_times = [value for value in (_timestamp(recent.get("fetched_at")), _timestamp(structural.get("fetched_at"))) if value]
+            discovery = {**recent, "filings": filings, "fetched_at": max(fetched_times) if fetched_times else None,
+                         "cached": recent.get("cached") is True and structural.get("cached") is True}
             issuer.update(company_name=discovery.get("company_name"), fetched_at=_timestamp(discovery.get("fetched_at")),
                           cached=discovery.get("cached") is True, filings_seen=len(discovery["filings"]))
             counters["filings_seen"] += issuer["filings_seen"]
@@ -109,7 +127,9 @@ def refresh_sec(ciks, *, stopping=lambda: False):
             imported_this_issuer = False
             issuer["state"] = "success"
             unseen = [row for row in discovery["filings"] if (row["cik"], row["accession"]) not in known]
-            candidate = unseen[0] if unseen else discovery["filings"][0] if discovery["filings"] else None
+            unseen_structural = [row for row in unseen if row.get("form") in STRUCTURAL_SEC_FORMS.split(",")]
+            candidate = (unseen_structural[0] if unseen_structural else unseen[0] if unseen
+                         else discovery["filings"][0] if discovery["filings"] else None)
             for row in discovery["filings"]:
                 key = (row["cik"], row["accession"])
                 if key in known:
@@ -145,14 +165,15 @@ def refresh_sec(ciks, *, stopping=lambda: False):
     return {"state": state, "counters": counters, "issuers": issuers, "errors": errors,
             "last_success_at": max(success_times) if success_times else None,
             "warnings": ["Automatic checks import source filings and pending passages only; relationship review and approval remain explicit.",
-                         "Only the latest three supported filings per issuer are checked. At most one document per issuer and three documents per cycle are stored.",
+                         "Each issuer checks up to two latest supported filings and one latest annual/quarterly filing, deduplicated to at most three. At most one document per issuer and three documents per cycle are stored.",
+                         "An unseen annual or quarterly filing takes priority over unseen current reports so ongoing current-report arrivals do not starve structural coverage.",
                          "When no unseen filing exists, the latest known filing is checked for a new immutable version. Older documents are not exhaustively monitored.",
                          "Previously stored filings are identified by accession. Their contents are rechecked only when selected for download; stored-document counts include these rechecks."]}
 
 
 class LiveDataMonitor:
     def __init__(self, enabled=False, rss_interval=300, sec_interval=900,
-                 sec_ciks=("320193", "1730168", "1046179"), runtime_dir=None, *,
+                 sec_ciks=("320193", "1730168", "1046179", "1045810", "2488"), runtime_dir=None, *,
                  clock=time.monotonic, utc_now=lambda: datetime.now(timezone.utc),
                  rss_job=None, sec_job=None, sec_configured=None):
         if type(enabled) is not bool or type(rss_interval) is not int or not 60 <= rss_interval <= 86400:

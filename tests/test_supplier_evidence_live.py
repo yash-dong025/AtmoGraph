@@ -212,6 +212,55 @@ def test_live_known_filing_pairs_returns_only_requested_identity_metadata(live_e
         repository.known_filing_pairs([filing["cik"]], [str(number) for number in range(16)])
 
 
+def canonical_qa_entity(entity_id, name=None):
+    return {'id': entity_id, 'name': name or entity_id, 'kind': 'COMPANY', 'source_dataset': 'sampoq',
+            'cik': '0001045810', 'aliases': [name or entity_id, 'Original canonical alias'], 'country': None, 'city': None,
+            'ml_available': True, 'evidence_only': True}
+
+
+def test_live_evidence_entity_import_preserves_existing_research_properties(live_evidence):
+    f = live_evidence
+    entity_id = f['entities'][0]
+    f['query']("MATCH (e:Entity {id:$id}) SET e.source_dataset='sampoq', e.cik='0001045810', e.aliases=['Original canonical alias'], e.custom_note='keep existing properties'", id=entity_id)
+    before = f['query']('MATCH (e:Entity {id:$id}) RETURN properties(e) AS entity', id=entity_id)[0]['entity']
+    imported = f['repository'].import_evidence_entity(canonical_qa_entity(entity_id))
+    after = f['query']('MATCH (e:Entity {id:$id}) RETURN properties(e) AS entity', id=entity_id)[0]['entity']
+    assert imported['created'] is False
+    assert before == after
+    assert 'evidence_only' not in after
+
+
+def test_live_new_evidence_entity_is_idempotent_and_excluded_before_research_limit(live_evidence, monkeypatch):
+    from app.repositories import graph_repository
+    f = live_evidence
+    monkeypatch.setattr(graph_repository, 'db', f['connection'])
+    entity_id = '0' + f['entities'][0] + '-canonical'
+    before = graph_repository.graph_export(limit=1)
+    try:
+        first = f['repository'].import_evidence_entity(canonical_qa_entity(entity_id))
+        second = f['repository'].import_evidence_entity(canonical_qa_entity(entity_id))
+        assert first['created'] is True and second['created'] is False
+        stored = f['query']('MATCH (e:Entity {id:$id}) RETURN properties(e) AS entity', id=entity_id)[0]['entity']
+        assert stored['evidence_only'] is True and stored['ml_available'] is True
+        assert stored.get('country') is None and stored.get('city') is None
+        assert 'risk_score' not in stored and 'predicted_delay_days' not in stored
+        assert graph_repository.graph_export(limit=1) == before
+        assert entity_id not in {row['id'] for row in graph_repository.graph_export(limit=500)['nodes']}
+    finally:
+        f['query']('MATCH (e:Entity {id:$id}) DETACH DELETE e', id=entity_id)
+
+
+def test_live_canonical_entity_conflict_never_overwrites_existing_identity(live_evidence):
+    f = live_evidence
+    entity_id = f['entities'][0]
+    f['query']("MATCH (e:Entity {id:$id}) SET e.source_dataset='sampoq', e.cik='0000002488'", id=entity_id)
+    before = f['query']('MATCH (e:Entity {id:$id}) RETURN properties(e) AS entity', id=entity_id)[0]['entity']
+    with pytest.raises(f['repository'].EvidenceConflict):
+        f['repository'].import_evidence_entity(canonical_qa_entity(entity_id))
+    after = f['query']('MATCH (e:Entity {id:$id}) RETURN properties(e) AS entity', id=entity_id)[0]['entity']
+    assert after == before
+
+
 def test_live_tampered_observation_provenance_rejected_without_write(live_evidence):
     f = live_evidence
     f["repository"].store_filing(f["filing"])
